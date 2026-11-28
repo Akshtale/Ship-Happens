@@ -221,6 +221,7 @@ kbd { padding: 1px 7px; border: 1px solid var(--line-strong); border-bottom-widt
 .tabbar { display: none; }
 @media (max-width: 1080px) {
   .layout { grid-template-columns: minmax(0, 1fr); padding-bottom: 76px; }
+  body.has-coach .layout { padding-bottom: 190px; }
   #game[data-tab="ship"] .col-console, #game[data-tab="ship"] .col-inspect,
   #game[data-tab="console"] .col-ship, #game[data-tab="console"] .col-inspect,
   #game[data-tab="inspect"] .col-ship, #game[data-tab="inspect"] .col-console { display: none; }

@@ -11,8 +11,8 @@
 .bar-row { display: grid; grid-template-columns: 70px 1fr 90px; gap: 10px; align-items: center; }
 .bar-track { height: 18px; background: var(--bg-0); border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
 .bar-fill { display: block; height: 100%; width: calc(var(--w, 0) * 1%); background: var(--ink-faint); transition: width 0.8s var(--ease); }
-.bar-fill.coach { background: var(--amber); }
-.bar-fill.control { background: var(--cyan); }
+.bar-fill.v-coach { background: var(--amber); }
+.bar-fill.v-control { background: var(--cyan); }
 .xp-nums { display: flex; gap: 10px; flex-wrap: wrap; }
 .xp-nums div { padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--bg-2); }
 .xp-nums output { display: block; font: 700 var(--fs-3) var(--font-display); color: #fff; }

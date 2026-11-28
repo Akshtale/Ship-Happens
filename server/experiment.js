@@ -42,10 +42,18 @@ class Experiment {
       feature = await A('POST', `/projects/${projectId}/features/`, {
         name: FEATURE, type: 'MULTIVARIATE', initial_value: CONTROL, default_enabled: true,
         description: 'Experiment: does the coach overlay help players diagnose faster?',
-        multivariate_options: [{ type: 'unicode', string_value: VARIANT, default_percentage_allocation: 50 }],
+        // `key` is the stable variant id Flagsmith matches $flag_exposure values against (without it the UI shows "Variant_1" with no data)
+        multivariate_options: [{ type: 'unicode', string_value: VARIANT, key: VARIANT, default_percentage_allocation: 50 }],
       });
     }
     this.featureId = feature.id;
+    // repair installs created before the option had a key
+    for (const o of feature.multivariate_options || []) {
+      if (o.string_value === VARIANT && o.key !== VARIANT) {
+        // PUT, not PATCH: partial updates of mv-options hit a server-side KeyError in Flagsmith 2.295.2
+        await A('PUT', `/projects/${projectId}/features/${feature.id}/mv-options/${o.id}/`, { type: 'unicode', string_value: VARIANT, key: VARIANT, default_percentage_allocation: 50, feature: feature.id });
+      }
+    }
 
     // 2. store experiment events in Flagsmith's own database (self-hosted PostgreSQL)
     const wh = await A('GET', `/environments/${envKey}/warehouse-connections/`);

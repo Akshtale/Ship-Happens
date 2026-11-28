@@ -10,7 +10,7 @@ function metricCard(m, names) {
   const rate = (k) => (v[k] && v[k].n ? v[k].sum / v[k].n : 0);
   const inf = m.inference && m.inference.coach;
   const row = (k) => `<div class="bar-row"><span class="mono-caps">${esc(k)}</span>
-    <div class="bar-track"><i class="bar-fill ${esc(k)}" data-w="${(rate(k) * 100).toFixed(1)}"></i></div>
+    <div class="bar-track"><i class="bar-fill v-${esc(k)}" data-w="${(rate(k) * 100).toFixed(1)}"></i></div>
     <span>${pct(rate(k))} <span class="dim">(${v[k] ? v[k].sum : 0}/${v[k] ? v[k].n : 0})</span></span></div>`;
   return `<article class="panel xp-metric"><h3>${esc(name)}</h3>
     <div class="dim">share of exposed players with the event at least once</div>

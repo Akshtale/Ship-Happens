@@ -109,7 +109,8 @@ function render() {
   renderInspector($('#inspector'), s.crew, state.sel);
   renderLog($('#log'), s.log);
   const hint = $('#btnHint');
-  hint.textContent = `Hint ${s.hints.used}/${s.hints.total} (−${s.hints.cost})`;
+  hint.textContent = `Hint ${s.hints.used}/${s.hints.total}`;
+  hint.title = `Reveals a hint. Costs ${s.hints.cost} points each.`;
   hint.disabled = s.status !== 'running' || s.hints.used >= s.hints.total;
   coach.update({ crew: s.crew, sel: state.sel, seenFailing: state.seenFailing, proposed: state.proposed });
 }

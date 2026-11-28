@@ -1,0 +1,34 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: |
+          for f in server/*.js public/js/*.js scripts/*.js test/*.js; do node --check "$f"; done
+      - name: Start the stack (Postgres + self-hosted Flagsmith + bridge)
+        run: docker compose up -d --build
+      - name: Wait for readiness
+        run: |
+          for i in $(seq 1 90); do
+            curl -sf localhost:3000/api/health | grep -q '"ready":true' && exit 0
+            sleep 4
+          done
+          docker compose logs; exit 1
+      - name: End-to-end tests against live Flagsmith
+        run: npm test
+      - name: Agent skill workflow via the Flagsmith CLI
+        run: AUTO_APPROVE=1 skill/flagsmith-incident-triage/scripts/demo-run.sh
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color | tail -200

@@ -159,3 +159,16 @@ test('experiment: Flagsmith assigns a stable variant and records exposure + conv
   assert.equal(rep.experiment.status, 'running');
   assert.equal(rep.experiment.feature.name, 'briefing_style');
 });
+
+test('experiment variant has a stable key (otherwise Flagsmith\'s UI cannot match exposures to it)', async () => {
+  const rep = (await api('GET', '/experiment')).body;
+  const opts = rep.experiment.feature.multivariate_options;
+  assert.equal(opts.length, 1);
+  assert.equal(opts[0].key, 'coach');
+  // results only exist once enough traffic has been recorded (run scripts/simulate-players.js)
+  const payload = rep.results && rep.results.results && rep.results.results.payload;
+  if (payload) {
+    const variants = payload.metrics[0].variants;
+    assert.ok(variants.coach && variants.control, 'Flagsmith computed results for both variants by key');
+  }
+});
