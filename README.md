@@ -7,7 +7,7 @@ An incident-response escape room where every disaster is a real feature-flag pro
 
 A new feature shipped. It works for most people. For a specific group it is killing the ship (or the checkout, or the stream). You get the Flagsmith console, a clock and an approval gate. Find the segment, ship the smallest fix, and the simulation only recovers if **Flagsmith itself** says every identity is healthy.
 
-> Built for the WeMakeDevs × Flagsmith *Toggle Wars* hackathon. Primary target: **Track 03** (build on open-source Flagsmith). Also enters Track 01 (experiment) and Track 04 (agent skill). It does **not** claim Track 02: the Chaos Director is template-driven, not an LLM. See [what each track covers, honestly](#tracks--what-is-and-is-not-claimed).
+> Built for the WeMakeDevs × Flagsmith *Toggle Wars* hackathon. Primary target: **Track 03** (build on open-source Flagsmith). Also enters Track 01 (experiment), Track 02 (deterministic Chaos Director and agent-compatible CLI tooling, **not** an LLM agent) and Track 04 (agent skill). See [what each track covers, honestly](#tracks--what-is-and-is-not-claimed).
 
 | | |
 |---|---|
@@ -73,7 +73,7 @@ Included: **The Oxygen Crisis** (spaceship) and **The Checkout Meltdown** (no sp
 | **03 Build on OSS Flagsmith** (primary) | Self-hosted stack via Docker Compose, scenario engine, control-room UI, container-only CLI credential bootstrap, tests, CI | One shared run per mission; no auth. This is a local trainer |
 | **01 Test something real** | A real Flagsmith experiment (below) with screenshots from Flagsmith's own dashboard | **Traffic is simulated bots** with conversion rates *we programmed*. It proves the pipeline, not a finding about humans. Real players are tagged separately |
 | **04 Agent skills** | [`skill/flagsmith-incident-triage`](skill/flagsmith-incident-triage/SKILL.md): CLI-only triage with an approval gate and verification | The token figure from our script is a **proxy** (see below). The form needs the real count from *your* agent run |
-| **02 AI agents** | *Not claimed* | The Chaos Director is deterministic and template-driven: **not an LLM**. It does propose → human approval → provision → self-verify, and is included as a game feature only |
+| **02 AI agents** | The Chaos Director + CLI skill as agent-compatible tooling | **Honest positioning:** the track asks for an agent or tool that works with Flagsmith for you, and does not require an LLM. The Director is deterministic and template-driven (**not an LLM, not autonomous AI**): it proposes → waits for human approval → provisions in Flagsmith → proves the mission solvable. A weaker entry than a demonstrated LLM agent |
 
 ### Track 01: the experiment, end to end
 
