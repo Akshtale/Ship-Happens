@@ -42,8 +42,8 @@ function overlayInit(fontCss) {
   .tr-head b{display:block;font:700 62px/1.05 "Space Grotesk",sans-serif;letter-spacing:.01em;white-space:pre-line;text-transform:uppercase;color:#F5EFE4}
   .tr-head b.mono{font:500 50px/1.1 "IBM Plex Mono",monospace;text-transform:none}
   .tr-head i{display:block;margin-top:8px;font:500 30px/1.2 "IBM Plex Mono",monospace;font-style:normal;letter-spacing:.06em;color:var(--c)}
-  .tr-sub{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);max-width:1500px;text-align:center;opacity:0;transition:opacity .15s ease-out;padding:12px 28px;background:rgba(11,16,24,.8);border-radius:10px;font:500 56px/1.22 "Inter",sans-serif;color:#F5EFE4;white-space:pre-line}
-  .tr-sub.on{opacity:1}
+  .tr-sub{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);width:max-content;max-width:1500px;text-align:center;opacity:0;padding:12px 28px;background:rgba(11,16,24,.8);border-radius:10px;font:500 56px/1.22 "Inter",sans-serif;color:#F5EFE4;white-space:pre-line}
+  .tr-sub.on{opacity:1;transition:opacity .12s ease-out}
   .tr-badge{position:absolute;right:120px;bottom:40px;font:500 20px "IBM Plex Mono",monospace;letter-spacing:.12em;color:#A6C99B;opacity:.9;text-transform:uppercase}
   .tr-out{position:absolute;border:3px solid var(--c);border-radius:8px;box-shadow:0 0 0 2px rgba(11,16,24,.55);opacity:0;transition:opacity .12s ease-out}
   .tr-out.on{opacity:1}
@@ -96,10 +96,10 @@ function overlayInit(fontCss) {
     if (o.ms) setTimeout(() => d.remove(), o.ms);
     return true;
   };
-  T.zoom = (scale, originSel, ms = 200, targetSel = '#game') => {
+  T.zoom = (scale, originSel, ms = 200, targetSel = '#game', anchor) => {
     const t = document.querySelector(targetSel); if (!t) return;
     const o = originSel ? document.querySelector(originSel) : null;
-    if (o) { const r = o.getBoundingClientRect(); const tr = t.getBoundingClientRect(); t.style.transformOrigin = `${r.left + r.width / 2 - tr.left}px ${r.top + r.height / 2 - tr.top}px`; }
+    if (o) { const r = o.getBoundingClientRect(); const tr = t.getBoundingClientRect(); const ox = anchor === 'tr' ? r.right : r.left + r.width / 2; const oy = anchor === 'tr' ? r.top : r.top + r.height / 2; t.style.transformOrigin = `${ox - tr.left}px ${oy - tr.top}px`; }
     t.style.transition = `transform ${ms}ms ${ms > 1000 ? 'linear' : 'cubic-bezier(.2,.8,.2,1)'}`; t.style.transform = `scale(${scale})`;
   };
   T.press = () => { const c = document.getElementById('tr-cursor'); c.classList.add('press'); setTimeout(() => c.classList.remove('press'), 150); };
@@ -186,7 +186,9 @@ async function flagsmithLogin(page) {
   await page.click('button[type="submit"]'); await sleep(3500);
 }
 const envKey = async (id) => (await api('GET', `/missions/${id}/environment`)).clientKey;
-const termHtml = (lines) => `<!doctype html><meta charset=utf-8><body style="margin:0;background:#0B1018"><div id="t" style="position:absolute;left:120px;top:210px;right:120px;font:500 30px/1.5 'IBM Plex Mono',monospace;color:#F5EFE4;white-space:pre-wrap"></div>`;
+const termHtml = (lines) => `<!doctype html><meta charset=utf-8><body style="margin:0;background:#0B1018"><div id="t" style="position:absolute;left:120px;top:215px;right:120px;font:500 25px/1.4 'IBM Plex Mono',monospace;color:#F5EFE4;white-space:pre-wrap"></div>`;
+
+const dlgZoom = (page, sel, k = 1.3, dy = -30) => page.evaluate(([q, kk, y]) => { const b = document.querySelector(q); b.style.transition = 'transform .25s cubic-bezier(.2,.8,.2,1)'; b.style.transform = `translateY(${y}px) scale(${kk})`; }, [sel, k, dy]);
 
 const TAKES = {
   async '01-cold'(page, Hh, take) {
@@ -200,7 +202,8 @@ const TAKES = {
   async '02-twist'(page, Hh, take) {
     await openMission(page); await sleep(4000);
     await reveal(page, Hh, take);
-    await Hh.click(FAIL, 400); await sleep(300);
+    await Hh.click(FAIL, 400); await sleep(250);
+    await Hh.tr('zoom', 1.3, '#inspector', 220, '#game', 'tr'); await sleep(350);
     await page.evaluate(() => window.__tr.outline('#inspector .eval-row:first-of-type', { tone: 'bad', pad: 8 }));
     await Hh.at(4.5);
   },
@@ -210,7 +213,7 @@ const TAKES = {
     await page.evaluate(() => {
       window.__tr.ensure();
       const c = document.createElement('div'); c.id = 'tr-title';
-      c.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:rgba(11,16,24,.78);z-index:2147483000';
+      c.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:rgba(11,16,24,.99);z-index:2147483000';
       c.innerHTML = '<div style="text-align:center"><div id="tr-lock" style="clip-path:inset(0 100% 0 0);transform:translateX(-10px);transition:clip-path .7s cubic-bezier(.2,.8,.2,1),transform .7s cubic-bezier(.2,.8,.2,1)"><img src="/assets/brand/logo/ship-happens-lockup-light.svg" width="900"></div><div id="tr-fs" style="margin-top:26px;font:500 30px \'IBM Plex Mono\',monospace;letter-spacing:.18em;color:#A6C99B;opacity:0;transition:opacity .3s">SELF-HOSTED FLAGSMITH</div></div>';
       document.documentElement.append(c);
     });
@@ -227,10 +230,10 @@ const TAKES = {
     await openMission(page); await sleep(2500);
     await reveal(page, Hh, take);
     await Hh.at(0.4); await Hh.click(FAIL, 700);
-    await sleep(350); await Hh.tr('zoom', 1.07, '#inspector', 220);
+    await sleep(250); await Hh.tr('zoom', 1.3, '#inspector', 220, '#game', 'tr');
     await Hh.at(5.0); await Hh.tr('zoom', 1, null, 160);
     await Hh.at(5.3); await Hh.click(OK, 700);
-    await sleep(350); await Hh.tr('zoom', 1.07, '#inspector', 220);
+    await sleep(250); await Hh.tr('zoom', 1.3, '#inspector', 220, '#game', 'tr');
     await Hh.at(11.6);
   },
 
@@ -242,7 +245,7 @@ const TAKES = {
     await Hh.at(4.2);
     await page.evaluate(() => { document.querySelector('#segments').scrollIntoView({ block: 'center', behavior: 'instant' }); });
     await sleep(200);
-    await page.evaluate(() => { window.__tr.zoom(1.04, '#segments .segment:first-child', 4500); window.__tr.outline('#segments .segment:first-child code', { tone: 'warn', underline: true, pad: 2 }); });
+    await page.evaluate(() => { window.__tr.zoom(1.3, '#segments .segment:first-child', 1); setTimeout(() => window.__tr.zoom(1.35, '#segments .segment:first-child', 4500), 60); setTimeout(() => window.__tr.outline('#segments .segment:first-child code', { tone: 'warn', underline: true, pad: 2 }), 320); });
     await Hh.at(13.6);
   },
 
@@ -253,7 +256,7 @@ const TAKES = {
     await Hh.at(0.5); await Hh.glide(GLOBAL_OFF, 900);
     await Hh.at(2.6); await Hh.glide('select[data-sel="oxygen_filter_v2"]', 800);
     await Hh.at(4.2); await Hh.glide(OVR_OFF, 800);
-    await Hh.at(8.6); await Hh.click(OVR_OFF, 200); await page.waitForSelector('.impact');
+    await Hh.at(8.6); await Hh.click(OVR_OFF, 200); await page.waitForSelector('.impact'); await dlgZoom(page, '#dlgApprove', 1.3);
     await Hh.at(11.6);
   },
 
@@ -261,7 +264,7 @@ const TAKES = {
     await openMission(page); await sleep(2000);
     await page.click(OVR_OFF); await page.waitForSelector('.impact'); await sleep(500);
     await reveal(page, Hh, take, { cursor: false });
-    await page.evaluate(() => { const b = document.querySelector('#dlgApprove .dialog-body'); b.style.transition = 'transform .25s cubic-bezier(.2,.8,.2,1)'; b.style.transform = 'scale(1.08)'; });
+    await dlgZoom(page, '#dlgApprove', 1.25, -20);
     await Hh.at(1.4); await page.evaluate(() => window.__tr.outline('.impact .rescue', { tone: 'ok', pad: 6 }));
     await Hh.at(3.8); await page.evaluate(() => window.__tr.outline('.impact .collateral', { tone: 'ok', pad: 6 }));
     await Hh.at(6.2); await page.evaluate(() => window.__tr.outline('.impact > div:nth-child(3)', { tone: 'cream', pad: 6 }));
@@ -271,7 +274,7 @@ const TAKES = {
   async '08-approve'(page, Hh, take) {
     await openMission(page); await sleep(2000);
     await page.click(OVR_OFF); await page.waitForSelector('.impact'); await sleep(500);
-    await reveal(page, Hh, take);
+    await reveal(page, Hh, take); await dlgZoom(page, '#dlgApprove', 1.25, -20);
     await Hh.at(1.5); await page.evaluate(() => window.__tr.outline('#apDiff', { tone: 'warn', pad: 6 }));
     await Hh.at(6.5); await Hh.glide('#apYes', 900);
     await Hh.at(8.6); await page.evaluate(() => window.__tr.press()); await sleep(150); await page.click('#apYes');
@@ -293,7 +296,7 @@ const TAKES = {
   async '09c-grade'(page, Hh, take) {
     await openMission(page); await sleep(7000);
     await fixViaApi(); await page.waitForSelector('#dlgDebrief[open]'); await sleep(900);
-    await reveal(page, Hh, take, { cursor: false });
+    await reveal(page, Hh, take, { cursor: false }); await dlgZoom(page, '#dlgDebrief', 1.35);
     await Hh.at(4.6);
   },
 
@@ -302,7 +305,7 @@ const TAKES = {
     await fixViaApi(); await sleep(1500); await page.evaluate(() => document.querySelector('#dlgDebrief')?.close());
     await reveal(page, Hh, take);
     await Hh.at(0.2); await Hh.click('.crew-card.saved', 500);
-    await sleep(300); await page.evaluate(() => { window.__tr.outline('#inspector .eval-row:first-of-type .reason', { tone: 'ok', pad: 6 }); window.__tr.zoom(1.07, '#inspector', 220); });
+    await sleep(300); await page.evaluate(() => { window.__tr.zoom(1.3, '#inspector', 220, '#game', 'tr'); setTimeout(() => window.__tr.outline('#inspector .eval-row:first-of-type .reason', { tone: 'ok', pad: 6 }), 350); });
     await Hh.at(4.6);
   },
 
@@ -336,10 +339,13 @@ const TAKES = {
   },
 
   async '11c-json'(page, Hh, take) {
-    const lines = fs.readFileSync(path.join(ROOT, 'missions', 'checkout-meltdown.json'), 'utf8').split('\n');
-    const pick = (re, n) => { const i = lines.findIndex((l) => re.test(l)); return lines.slice(i, i + n); };
-    const excerpt = [...pick(/"segments"/, 5), '    ...', ...pick(/"failures"/, 7), '  ...'].join('\n');
-    await page.setContent(`<!doctype html><meta charset=utf-8><body style="margin:0;background:#0B1018"><pre id="p" style="position:absolute;left:120px;top:250px;right:120px;margin:0;font:500 31px/1.5 'IBM Plex Mono',monospace;color:#F5EFE4;white-space:pre-wrap"></pre>`);
+    const m = JSON.parse(fs.readFileSync(path.join(ROOT, 'missions', 'checkout-meltdown.json'), 'utf8'));
+    const j = (o) => JSON.stringify(o).replace(/":/g, '": ').replace(/,"/g, ', "');
+    const sg = m.segments[0], fl = m.failures[0];
+    // a verbatim excerpt of the real mission file, re-indented so it fits on screen (values are taken from the parsed file)
+    const excerpt = [`"segments": [{`, `  "name": ${j(sg.name)},`, `  "conditions": [${j(sg.conditions[0])}]`, `}],`, `"failures": [{`,
+      `  "feature": ${j(fl.feature)}, "whenEnabled": ${fl.whenEnabled},`, `  "identity": ${j(fl.identity)},`, `  "effect": ${j(fl.effect)}`, `}]`].join('\n');
+    await page.setContent(`<!doctype html><meta charset=utf-8><body style="margin:0;background:#0B1018"><pre id="p" style="position:absolute;left:120px;top:270px;margin:0;font:500 32px/1.55 'IBM Plex Mono',monospace;color:#F5EFE4;white-space:pre"></pre>`);
     await page.evaluate((txt) => { document.getElementById('p').textContent = txt; }, excerpt);
     await reveal(page, Hh, take, { cursor: false });
     await Hh.at(1.0); await page.evaluate(() => window.__tr.outline('#p', { tone: 'ok', pad: 18 }));
@@ -381,7 +387,7 @@ const TAKES = {
       for (const line of L) {
         const d = document.createElement('div'); t.append(d);
         d.style.color = line.startsWith('==') ? '#A6C99B' : line.startsWith('$') ? '#F5EFE4' : line.startsWith('CLI calls') ? '#A6C99B' : '#E8AC58';
-        if (line.startsWith('==')) d.style.marginTop = '14px';
+        if (line.startsWith('==')) d.style.marginTop = '10px';
         const type = line.startsWith('$') || line.startsWith('flagsmith');
         if (type) { for (const ch of line) { d.textContent += ch; await sleep(9); } } else d.textContent = line;
         await sleep(type ? 140 : 70);

@@ -20,7 +20,7 @@ module.exports = [
 
   { id: '03-title', beat: 'TITLE REVEAL', dur: 7,
     vo: 'Meet Ship Happens: an incident-response escape room powered by real, self-hosted Flagsmith.',
-    head: [{ a: 0.2, b: 2.7, text: 'SHIP HAPPENS', sub: 'PLAY THE INCIDENT', tone: 'cream' }],
+    head: [{ a: 0.5, b: 2.7, text: 'PLAY THE INCIDENT', tone: 'cream', pos: 'tr' }],
     sfx: 'Restrained industrial beat starts (96-104 BPM); soft metal latch.',
     truth: 'Lockup is the supplied SVG master over the real landing page; then the real mission screen.' },
 
@@ -44,19 +44,19 @@ module.exports = [
 
   { id: '07-blast', beat: 'BLAST-RADIUS PROOF', dur: 13,
     vo: "Before anything changes, the simulator estimates the blast radius: five rescued, zero collateral. Then Flagsmith's own evaluations decide the real outcome.", // CORRECTED
-    head: [{ a: 1.2, b: 13, text: '5 RESCUED / 0 COLLATERAL', sub: 'ESTIMATED FROM THE SEGMENT RULE', tone: 'ok' }],
+    head: [{ a: 1.2, b: 13, text: '5 RESCUED / 0 COLLATERAL', sub: 'ESTIMATED FROM THE SEGMENT RULE', tone: 'ok', pos: 'tr' }],
     sfx: 'Beat ducks; two soft confirmation ticks; 0.4 seconds of space before the next cut.',
     truth: 'The preview is a labelled estimate in the app; the true outcome is verified by Flagsmith after applying.' },
 
   { id: '08-approve', beat: 'ONE-TIME APPROVAL', dur: 14,
     vo: 'We review the exact change. The server requires a single-use approval. Only then does it update Flagsmith.',
-    head: [{ a: 1, b: 14, text: 'PROPOSE → APPROVE → APPLY', tone: 'cream' }],
+    head: [{ a: 1, b: 14, text: 'PROPOSE → APPROVE → APPLY', tone: 'cream', pos: 'tr' }],
     sfx: 'Low click, digital latch, then half a second of near silence after approval.',
     truth: 'Real propose -> approve flow with a server-issued proposal. No client-supplied "approved" anywhere on screen.' },
 
   { id: '09a-recover', beat: 'RECOVERY PAYOFF', dur: 4,
     vo: 'Recheck the crew. They recover.',
-    head: [{ a: 1.6, b: 4, text: 'ACTUAL STATE.\nACTUAL RECOVERY.', tone: 'ok' }],
+    head: [{ a: 1.6, b: 4, text: 'ACTUAL STATE.\nACTUAL RECOVERY.', tone: 'ok', pos: 'tr' }],
     sfx: 'Warm resolved chord; restrained mechanical hum returns.',
     truth: 'Live crew cards and system meters after the real approval.' },
 
@@ -80,7 +80,7 @@ module.exports = [
 
   { id: '11a-missions', beat: 'REUSABLE PRODUCT', dur: 4,
     vo: 'And the spaceship is not hardcoded.',
-    head: [{ a: 0.4, b: 4, text: 'ONE ENGINE.\nMANY INCIDENTS.', tone: 'cream' }],
+    head: [{ a: 0.4, b: 4, text: 'ONE ENGINE.\nMANY INCIDENTS.', tone: 'cream', pos: 'tr' }],
     sfx: 'Tactile tap.',
     truth: 'The real mission list.' },
 
@@ -92,13 +92,13 @@ module.exports = [
 
   { id: '11c-json', beat: 'REUSABLE PRODUCT', dur: 4,
     vo: 'Missions are reusable JSON.',
-    head: [{ a: 0.3, b: 4, text: 'missions/checkout-meltdown.json', tone: 'cream', mono: true }],
+    head: [{ a: 0.3, b: 4, text: 'missions/checkout-meltdown.json', sub: 'EXCERPT', tone: 'cream', mono: true }],
     sfx: '',
     truth: 'Excerpt of the real file, verbatim.' },
 
   { id: '12-experiment', beat: 'TRACK 01 EVIDENCE', dur: 13,
     vo: 'We also run a real Flagsmith experiment: guided versus unguided briefings. Its assignment and event pipeline work with clearly labeled simulated traffic.',
-    head: [{ a: 3.4, b: 13, text: 'A/B EXPERIMENT', sub: 'SIMULATED TRAFFIC', tone: 'warn' }],
+    head: [{ a: 3.4, b: 13, text: 'A/B EXPERIMENT', sub: 'SIMULATED TRAFFIC', tone: 'warn', pos: 'tr' }],
     sfx: 'Music steady and sparse. No victory sting.',
     truth: 'Real Flagsmith experiment. The traffic is scripted bots with programmed rates: it shows the pipeline works, not that people learn better.' },
 
