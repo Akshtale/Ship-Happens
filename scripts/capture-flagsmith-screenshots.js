@@ -14,7 +14,7 @@ const EMAIL = process.env.ADMIN_EMAIL || 'captain@ship.happens';
 const PASSWORD = process.env.ADMIN_PASSWORD || 'Str0ng-Passw0rd!';
 
 (async () => {
-  const env = (await (await fetch(`${BRIDGE}/api/missions/oxygen-crisis/cli-env`)).text()).match(/FLAGSMITH_ENVIRONMENT=(\S+)/)[1];
+  const env = (await (await fetch(`${BRIDGE}/api/missions/oxygen-crisis/environment`)).json()).clientKey;
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
   if (process.env.STUB_FLAGSMITH_UI_FLAGS === '1') {

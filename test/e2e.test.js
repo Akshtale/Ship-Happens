@@ -12,7 +12,12 @@ const api = async (method, path, body) => {
     return { status: r.status, body: await r.json() };
   }
 };
-const act = (id, a) => api('POST', `/missions/${id}/actions`, { approved: true, approver: 'test', ...a });
+// the only way to change Flagsmith: the server issues a proposal, then that proposal is approved
+const act = async (id, a) => {
+  const p = await api('POST', `/missions/${id}/proposals`, a);
+  if (p.status !== 200) return p;
+  return api('POST', `/missions/${id}/actions`, { proposalId: p.body.proposalId, approver: 'test' });
+};
 
 for (const id of ['oxygen-crisis', 'checkout-meltdown']) {
   const m = { 'oxygen-crisis': { feature: 'oxygen_filter_v2', seg: 'legacy-suits', affected: 5 }, 'checkout-meltdown': { feature: 'checkout_v3', seg: 'old-app', affected: 3 } }[id];
@@ -25,9 +30,10 @@ for (const id of ['oxygen-crisis', 'checkout-meltdown']) {
     for (const c of s.crew.filter((c) => c.failing)) assert.match(c.flags[m.feature].reason, /STATIC/); // enabled globally
   });
 
-  test(`${id}: changes require human approval`, async () => {
-    const r = await api('POST', `/missions/${id}/actions`, { type: 'set_flag', feature: m.feature, enabled: false });
-    assert.equal(r.status, 403);
+  test(`${id}: changes require a server-issued approval`, async () => {
+    const r = await api('POST', `/missions/${id}/actions`, { type: 'set_flag', feature: m.feature, enabled: false, approved: true });
+    assert.equal(r.status, 403, 'a client-asserted "approved" is worthless');
+    assert.equal((await api('POST', `/missions/${id}/actions`, { proposalId: 'f'.repeat(32) })).status, 403, 'forged proposal id');
     assert.equal((await api('GET', `/missions/${id}/state`)).body.affected, m.affected, 'nothing changed');
   });
 
@@ -120,12 +126,12 @@ test('crew only see the mission\'s own flags (shared project does not leak other
   assert.equal(s.crew.filter((c) => c.protected).length, 0, 'nobody is protected before the fix');
 });
 
-test('preview estimates the blast radius without changing anything', async () => {
-  const seg = (await api('POST', '/missions/oxygen-crisis/preview', { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false })).body;
+test('a proposal carries a blast-radius estimate and changes nothing', async () => {
+  const seg = (await api('POST', '/missions/oxygen-crisis/proposals', { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false })).body.preview;
   assert.equal(seg.estimate, true);
   assert.equal(seg.rescues, 5);
   assert.equal(seg.collateral, 0);
-  const all = (await api('POST', '/missions/oxygen-crisis/preview', { type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false })).body;
+  const all = (await api('POST', '/missions/oxygen-crisis/proposals', { type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false })).body.preview;
   assert.equal(all.count, 12);
   assert.equal(all.collateral, 7);
   assert.equal((await api('GET', '/missions/oxygen-crisis/state')).body.affected, 5);
@@ -171,4 +177,78 @@ test('experiment variant has a stable key (otherwise Flagsmith\'s UI cannot matc
     const variants = payload.metrics[0].variants;
     assert.ok(variants.coach && variants.control, 'Flagsmith computed results for both variants by key');
   }
+});
+
+
+/* ---------------- release-blocker regression tests (security review findings) ---------------- */
+const http = require('node:http');
+const rawReq = (path, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
+  const u = new URL(BASE);
+  const req = http.request({ host: u.hostname, port: u.port, path, method, headers }, (res) => {
+    let d = ''; res.on('data', (c) => (d += c)); res.on('end', () => resolve({ status: res.statusCode, body: d }));
+  });
+  req.on('error', reject); if (body) req.write(body); req.end();
+});
+const J = { 'Content-Type': 'application/json' };
+
+test('DNS rebinding: requests whose Host is not loopback are refused (API and static)', async () => {
+  for (const host of ['evil.example', 'evil.example:3000', 'localhost.evil.example', '10.0.0.5:3000']) {
+    for (const path of ['/api/health', '/api/missions', '/api/missions/oxygen-crisis/state', '/']) {
+      assert.equal((await rawReq(path, { headers: { Host: host } })).status, 403, `${host} ${path}`);
+    }
+    assert.equal((await rawReq('/api/missions/oxygen-crisis/reset', { method: 'POST', headers: { ...J, Host: host, Origin: 'http://' + host }, body: '{}' })).status, 403, `${host} write with matching Origin`);
+  }
+  assert.equal((await rawReq('/api/health', { headers: { Host: 'localhost:3000' } })).status, 200);
+  assert.equal((await rawReq('/api/health', { headers: { Host: '127.0.0.1:3000' } })).status, 200);
+});
+
+test('cross-site browser writes are refused via fetch metadata', async () => {
+  for (const site of ['cross-site', 'same-site']) {
+    assert.equal((await rawReq('/api/missions/oxygen-crisis/reset', { method: 'POST', headers: { ...J, 'Sec-Fetch-Site': site }, body: '{}' })).status, 403, site);
+  }
+});
+
+test('no HTTP endpoint hands out a Flagsmith master key, and the old route is gone', async () => {
+  assert.equal((await rawReq('/api/missions/oxygen-crisis/cli-env')).status, 404);
+  const everything = [];
+  for (const p of ['/api/missions', '/api/missions/oxygen-crisis/state', '/api/missions/oxygen-crisis/console', '/api/missions/oxygen-crisis/environment', '/api/experiment', '/api/health']) {
+    everything.push((await rawReq(p)).body);
+  }
+  const blob = everything.join('\n');
+  assert.doesNotMatch(blob, /pbkdf2_sha256|master.?api|FLAGSMITH_API_KEY|"key"\s*:\s*"[A-Za-z0-9]{8}\.[A-Za-z0-9]{32}"/i);
+  const env = JSON.parse((await rawReq('/api/missions/oxygen-crisis/environment')).body);
+  assert.deepEqual(Object.keys(env).sort(), ['clientKey', 'name', 'project']);
+});
+
+test('approvals are single-use: a replayed proposal is rejected', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset'); await api('POST', '/missions/oxygen-crisis/start', {});
+  const p = (await api('POST', '/missions/oxygen-crisis/proposals', { type: 'set_flag', feature: 'reactor_autotune', enabled: false })).body;
+  assert.equal((await api('POST', '/missions/oxygen-crisis/actions', { proposalId: p.proposalId })).status, 200);
+  assert.equal((await api('POST', '/missions/oxygen-crisis/actions', { proposalId: p.proposalId })).status, 403, 'replay');
+});
+
+test('the applied action is the one the server stored, not one re-sent at approval time', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset'); await api('POST', '/missions/oxygen-crisis/start', {});
+  const p = (await api('POST', '/missions/oxygen-crisis/proposals', { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false })).body;
+  // an attacker/buggy client tries to swap in a much more destructive action
+  const r = await api('POST', '/missions/oxygen-crisis/actions', { proposalId: p.proposalId, type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false, approved: true });
+  assert.equal(r.status, 200);
+  assert.match(r.body.description, /override oxygen_filter_v2 = OFF for segment "legacy-suits"/, 'proposal action applied');
+  assert.equal(r.body.state.result.grade, 'S', 'a global rollback would have scored B');
+});
+
+test('an approval cannot be reused after the mission is reset or in another mission', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset'); await api('POST', '/missions/oxygen-crisis/start', {});
+  const p = (await api('POST', '/missions/oxygen-crisis/proposals', { type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false })).body;
+  await api('POST', '/missions/checkout-meltdown/reset'); await api('POST', '/missions/checkout-meltdown/start', {});
+  assert.equal((await api('POST', '/missions/checkout-meltdown/actions', { proposalId: p.proposalId })).status, 403, 'other mission');
+  const q = (await api('POST', '/missions/oxygen-crisis/proposals', { type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false })).body;
+  await api('POST', '/missions/oxygen-crisis/reset'); await api('POST', '/missions/oxygen-crisis/start', {});
+  assert.equal((await api('POST', '/missions/oxygen-crisis/actions', { proposalId: q.proposalId })).status, 403, 'stale run');
+  assert.equal((await api('GET', '/missions/oxygen-crisis/state')).body.affected, 5, 'nothing was applied');
+});
+
+test('proposals are refused when the mission is not running', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset');
+  assert.equal((await api('POST', '/missions/oxygen-crisis/proposals', { type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false })).status, 409);
 });

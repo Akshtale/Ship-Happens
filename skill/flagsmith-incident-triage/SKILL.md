@@ -9,7 +9,7 @@ Goal: restore service with the **smallest blast radius**, prove it worked, and l
 Prefer a **segment override** over a global disable. Never change anything without explicit human approval.
 
 ## Setup (once)
-Needs the `flagsmith` CLI (`npm i -g @flagsmith/cli`) and these env vars (`FLAGSMITH_API_URL`,
+Needs the `flagsmith` CLI (`npm i -g @flagsmith/cli`). For the SHIP HAPPENS demo, get credentials with `eval "$(docker compose exec -T bridge node server/cli-env.js <mission>)"` (minted inside the container, rotated per call). The CLI needs these env vars (`FLAGSMITH_API_URL`,
 `FLAGSMITH_API_KEY_<host>`, `FLAGSMITH_PROJECT`, `FLAGSMITH_ENVIRONMENT`). Always use `--no-input`.
 Always filter output with `--jq` — raw JSON wastes tokens.
 

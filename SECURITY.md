@@ -3,19 +3,21 @@
 This is a training simulator meant to run on `localhost`. What is in place, and what is deliberately not:
 
 **In place**
-- All published ports bind to `127.0.0.1`; the demo credentials never leave your machine.
+- **Approvals are server-side state, not a client assertion.** Changing Flagsmith takes two steps: `POST /missions/<id>/proposals` (the server validates the action and issues an unguessable, single-use, 120 s approval bound to that exact action and mission run), then `POST /missions/<id>/actions` with only `{proposalId}`. The action that is applied is the stored one; anything action-shaped in the approval body is ignored. Replays, forged ids, other missions and stale runs are rejected (403). *This is a protocol guarantee, not authentication:* the "human" part is the UI's approve button.
+- **DNS-rebinding guard:** every request (API and static) is refused unless its `Host` is `localhost`, `127.0.0.1` or `::1` (extend with `ALLOWED_HOSTS`). Writes also require `Sec-Fetch-Site: same-origin|none` when a browser sends it, `Origin` matching `Host`, and `application/json`.
+- **No HTTP endpoint returns a credential.** The Flagsmith master API key used by the CLI demo is minted by `docker compose exec -T bridge node server/cli-env.js <mission>`: it requires the ability to exec into the container, and each call revokes the key the previous call created. `GET /missions/<id>/environment` returns only the environment's *client-side* SDK key, which is public by design.
 - Strict CSP (`default-src 'none'`, no inline script/style, no external hosts), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`.
-- CSRF guard: cross-origin write requests are refused (`Origin` must match `Host`); writes require `application/json`.
-- Whitelist validation of every action (type, feature, segment, booleans); the bridge only forwards mission-defined names to the Flagsmith Admin API.
+- Whitelist validation of every action (type, feature, segment, booleans); the bridge only forwards mission-defined names to the Flagsmith Admin API. Mission ids are validated before they touch a path or URL.
 - 16 KB body cap, per-address rate limits, request timeouts, no stack traces in responses.
-- Every state change requires `approved: true` (the human gate) and is audit-logged.
-- Container: non-root user, read-only filesystem, all capabilities dropped, `no-new-privileges`.
+- All published ports bind to `127.0.0.1`. Container: non-root user, read-only filesystem, all capabilities dropped, `no-new-privileges`.
 - Zero npm runtime dependencies; Docker images pinned (`flagsmith/flagsmith:2.295.2`); Dependabot watches images and Actions.
-- Mission ids are validated (`^[a-z0-9][a-z0-9_-]{0,63}$`) before they touch a path or URL.
+- Regression tests for each of the above, including the attacks themselves (wrong `Host` with a matching `Origin`, cross-site fetch metadata, forged/replayed/tampered/cross-mission/stale approvals, and a scan proving no endpoint exposes a master key): `test/e2e.test.js`, `test/unit.test.js`.
 
 **Not in place (do not expose this to a network)**
-- No user authentication or multi-tenancy: one shared run per mission.
-- `GET /api/missions/<id>/cli-env` hands out a Flagsmith master API key so the CLI demo works. Disable with `ENABLE_CLI_ENV=0`.
-- The demo admin account and secret key are defaults; change them via `.env` (see `.env.example`).
+- No user authentication or multi-tenancy: one shared run per mission, and anyone who can reach the port can play. That is why the Host allow-list and loopback binding matter.
+- The demo admin account and Django secret key are defaults; change them via `.env` (see `.env.example`).
+- The browser-visible `GET` endpoints (state, console, postmortem) are unauthenticated by design.
+
+**History:** an earlier revision exposed `GET /api/missions/<id>/cli-env`, which minted and returned an organisation master API key to any caller, and accepted a client-supplied `approved: true`. A security review found that a DNS-rebinding page could have used both. Both were removed (this revision). Keys minted during development lived only in throw-away local Postgres volumes (`docker compose down -v` destroys them); the one stray test key was revoked.
 
 Report issues by opening a GitHub issue.

@@ -43,15 +43,6 @@ class Engine {
     for (const m of Object.values(this.missions)) await this.provision(m);
   }
 
-  // Credentials for the official Flagsmith CLI (demo/training instance only).
-  async cliEnv(mId) {
-    if (!this.masterKey) this.masterKey = (await this.fs.admin('POST', `/organisations/${this.orgId}/master-api-keys/`, { name: 'ship-happens-cli-' + Date.now() })).key;
-    const c = this.projects[mId]; const u = new URL(process.env.PUBLIC_FLAGSMITH_URL || 'http://localhost:8000');
-    const host = u.host.replace(/[^A-Za-z0-9]/g, '_');
-    return [`export FLAGSMITH_API_URL=${u.origin}`, `export FLAGSMITH_SDK_API_URL=${u.origin}`, `export FLAGSMITH_API_KEY_${host}=${this.masterKey}`,
-      `export FLAGSMITH_PROJECT="${PROJECT_NAME}"`, `export FLAGSMITH_ENVIRONMENT=${c.envKey}`, 'export FLAGSMITH_NO_INPUT=1'].join('\n') + '\n';
-  }
-
   // ---------- provisioning (idempotent; also used as RESET) ----------
   async provision(m) {
     const A = (...a) => this.fs.admin(...a);
@@ -88,10 +79,12 @@ class Engine {
 
     // reset to the "broken release" starting state
     await this.resetState(m);
-    this.runs[m.id] = { status: 'ready', startedAt: null, resolvedAt: null, log: [], health: Object.fromEntries(m.systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, hintsUsed: 0, player: null };
+    this.runs[m.id] = { status: 'ready', startedAt: null, resolvedAt: null, log: [], health: Object.fromEntries(m.systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, hintsUsed: 0, player: null, token: 'ready' };
     delete this.cache[m.id];
     return ctx;
   }
+
+  environmentInfo(mId) { const c = this.projects[mId]; return { name: mId, clientKey: c.envKey, project: PROJECT_NAME }; }
 
   use(mId) { return this.projects[mId]; }
 
@@ -110,13 +103,21 @@ class Engine {
     }
   }
 
+  // Traits that scenarios compare against a fractional threshold must reach Flagsmith as floats (see flagsmith.js).
+  floatProps(m) {
+    if (!m._floatProps) {
+      m._floatProps = new Set(m.segments.flatMap((sg) => sg.conditions).filter((c) => /^-?\d+\.\d+$/.test(String(c.value))).map((c) => c.property));
+    }
+    return m._floatProps;
+  }
+
   // ---------- evaluation: the simulated world reads REAL Flagsmith state ----------
   async snapshot(mId, force = false) {
     const cached = this.cache[mId];
     if (!force && cached && Date.now() - cached.at < 1500) return cached.snapshot;
     const m = this.missions[mId]; const c = this.use(mId);
     const crew = await Promise.all(m.population.map(async (p) => {
-      const all = await this.fs.evaluateIdentity(c.envKey, p.id, p.traits);
+      const all = await this.fs.evaluateIdentity(c.envKey, p.id, p.traits, this.floatProps(m));
       // the Flagsmith project is shared by every mission (and the experiment): only show this mission's flags
       const flags = Object.fromEntries(m.features.filter((f) => all[f.name]).map((f) => [f.name, all[f.name]]));
       const failures = m.failures.filter((f) => {
@@ -161,7 +162,6 @@ class Engine {
   // ---------- actions (every state change goes through Flagsmith's Admin API) ----------
   async apply(mId, a) {
     const m = this.missions[mId]; const c = this.use(mId); const run = this.runs[mId];
-    if (!a.approved) throw new HttpError(403, 'Change not approved. A human must approve every change to Flagsmith.');
     if (!m.features.find((f) => f.name === a.feature)) throw new HttpError(400, 'Unknown feature');
     const fid = c.featureIds[a.feature];
     const before = await this.snapshot(mId, true);
@@ -206,7 +206,7 @@ class Engine {
   async start(mId, player) {
     const run = this.runs[mId];
     await this.resetState(this.missions[mId]);
-    Object.assign(run, { status: 'running', startedAt: Date.now(), resolvedAt: null, log: [{ t: Date.now(), kind: 'sys', text: 'Mission started. All changes are audited.' }], health: Object.fromEntries(this.missions[mId].systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, hintsUsed: 0, player: player || null });
+    Object.assign(run, { status: 'running', startedAt: Date.now(), resolvedAt: null, log: [{ t: Date.now(), kind: 'sys', text: 'Mission started. All changes are audited.' }], health: Object.fromEntries(this.missions[mId].systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, hintsUsed: 0, player: player || null, token: Date.now() + ':' + Math.random() });
     delete this.cache[mId];
     return this.state(mId);
   }
@@ -319,4 +319,4 @@ class Engine {
   }
 }
 
-module.exports = { Engine };
+module.exports = { Engine, PROJECT_NAME };

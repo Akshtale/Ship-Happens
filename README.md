@@ -11,7 +11,7 @@ A new feature shipped. It works for most people. For a specific group it is kill
 |---|---|
 | ▶ **Demo video** | [`docs/demo/ship-happens-demo.webm`](docs/demo/ship-happens-demo.webm) (1:57, captioned) · narration script: [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) |
 | 🧪 **Flagsmith experiment screenshots** | [`docs/screenshots/`](docs/screenshots) (taken from the real Flagsmith dashboard) |
-| ✅ **Tests** | 20 end-to-end tests against live Flagsmith (`npm test`) |
+| ✅ **Tests** | 32 tests: 27 end-to-end against live Flagsmith + 5 unit (`npm test`) |
 
 ## Run it (one command)
 
@@ -26,7 +26,7 @@ First boot takes about a minute while Flagsmith migrates (we measured ~60 s from
 
 - Game: <http://localhost:3000>
 - Flagsmith dashboard (watch your changes land): <http://localhost:8000> — `captain@ship.happens` / `Str0ng-Passw0rd!` (demo-only; override via `.env`, see [`.env.example`](.env.example))
-- Tests: `npm test`
+- Tests: `npm test` (needs the stack running)
 - Fill the experiment with simulated players (about a minute): `node scripts/simulate-players.js 240`, then open <http://localhost:3000/experiment.html>
 
 Everything is bound to `127.0.0.1`. See [`SECURITY.md`](SECURITY.md).
@@ -91,6 +91,8 @@ Regenerate the screenshots with `STUB_FLAGSMITH_UI_FLAGS=1 NODE_PATH=$(npm root 
 [`SKILL.md`](skill/flagsmith-incident-triage/SKILL.md) teaches a coding agent to: scope the feature → compare an affected and a healthy identity with `flagsmith eval --identity --trait` → read the segment rule → **propose, then stop for human approval** → `flagsmith flag update … --disable --segment … --yes` → verify by real evaluation → report with a rollback command. Output is filtered with `--jq` to save tokens. The CLI itself refuses non-interactive writes without `--yes`, which the skill only adds after approval.
 
 ```bash
+# CLI credentials are minted inside the container (never served over HTTP) and rotate on each call:
+#   eval "$(docker compose exec -T bridge node server/cli-env.js oxygen-crisis)"
 AUTO_APPROVE=1 skill/flagsmith-incident-triage/scripts/demo-run.sh
 # clean-clone measurement: 8 CLI calls, ~800 chars of CLI output, game verdict: resolved S
 ```
@@ -103,8 +105,8 @@ The `🎲 Chaos Director` card generates a **new** incident from seeded template
 
 ## Tests, security, supply chain
 
-- `npm test`: 20 end-to-end tests: Flagsmith-driven outcomes, approval gate, grading, validation, CSRF/CSP/limits, hints, preview, Director self-check, postmortem, experiment assignment and variant key. CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
-- Hardening (details in [`SECURITY.md`](SECURITY.md)): strict CSP with no inline code or external hosts, CSRF guard, whitelist validation, body and rate limits, non-root read-only container, loopback-only ports.
+- `npm test`: 32 tests: Flagsmith-driven outcomes, grading, validation, hints, Director self-check, postmortem, experiment assignment and variant key, plus the security regressions below. CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- Hardening (details and history in [`SECURITY.md`](SECURITY.md)): **server-issued single-use approvals** (the applied action is the stored one), **Host allow-list against DNS rebinding**, **no HTTP endpoint returns a credential** (master keys are minted by `docker compose exec … cli-env.js` and rotated), strict CSP, whitelist validation, body and rate limits, non-root read-only container, loopback-only ports. An earlier revision had a master-key endpoint and a client-asserted approval flag; a security review caught it and both were removed, with tests that attack them.
 - Zero npm runtime dependencies; vendored OFL fonts and pinned images are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md). Dependabot watches the images.
 
 ## Layout
@@ -128,7 +130,7 @@ Things that cost us time, in case they help the team:
 - **Multivariate option `key` matters, silently.** Without a `key`, results exist but the UI shows `Variant_1` with no data, because `$flag_exposure.value` is matched against `key`, not `string_value`. A validation warning or auto-derived key would save an hour.
 - **`PATCH /projects/{p}/features/{f}/mv-options/{id}/` returns 500** (`KeyError: 'feature'` in the serializer's `validate`) on 2.295.2. `PUT` works.
 - Self-hosted **free plan is capped at one project** (hard-coded; `MAX_PROJECTS_IN_FREE_PLAN` does not lift it), so each mission is an *environment* of one project.
-- **Trait typing gotcha:** a trait sent as JSON `4.0` arrives as integer `4`, and a `LESS_THAN 4.2` segment condition did not match it. Our tests caught the divergence; scenarios avoid whole-number floats.
+- **Trait typing gotcha (root-caused):** Flagsmith coerces a segment condition's value to the *trait's* JSON type, so trait `4` (int) or `"4"` (string) never matches `LESS_THAN 4.2` (`int("4.2")` fails) while `4.0` (float) or `"4.0"` does. `JSON.stringify(4.0)` is `4`, so any JS client hits this with version-like numbers. We reproduced it in isolation and fixed our client to serialise such traits as floats ([`serializeIdentity`](server/flagsmith.js), unit-tested; a mutation check confirms the checkout mission fails without it). Documenting this coercion, or falling back to numeric comparison, would help SDK users.
 - **The dashboard shows a "Maintenance" page if `flagsmith.com` is unreachable**, because it fetches its own UI flags from there. Surprising for an air-gapped self-hosted install.
 - The CLI needs an organisation **Master API key** (`FLAGSMITH_API_KEY_<host>`) when no OS keychain exists. Clear message, easy to miss. `flagsmith eval --identity --trait` is a superb what-if tool; a `--dry-run` for `flag update` would complete the story.
 - The `flagsmith/flagsmith` image has Python but no `wget`/`curl`, which matters for Compose health checks.

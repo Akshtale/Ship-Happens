@@ -70,7 +70,7 @@ const clearCaption = (page) => page.evaluate(() => document.getElementById('demo
 
   // 6 — proof it is real Flagsmith
   try {
-    const env = (await (await fetch(`${BRIDGE}/api/missions/oxygen-crisis/cli-env`)).text()).match(/FLAGSMITH_ENVIRONMENT=(\S+)/)[1];
+    const env = (await (await fetch(`${BRIDGE}/api/missions/oxygen-crisis/environment`)).json()).clientKey;
     await page.goto(`${FS}/login`); await page.waitForSelector('input[name="email"]', { timeout: 15000 });
     await page.fill('input[name="email"]', process.env.ADMIN_EMAIL || 'captain@ship.happens');
     await page.fill('input[name="password"]', process.env.ADMIN_PASSWORD || 'Str0ng-Passw0rd!');

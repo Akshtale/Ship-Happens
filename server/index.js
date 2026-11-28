@@ -5,6 +5,7 @@ const path = require('path');
 const { Engine } = require('./engine');
 const { Director } = require('./director');
 const { Experiment } = require('./experiment');
+const { Proposals } = require('./proposals');
 const { HttpError, isId, parseAction, str, int } = require('./validate');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -12,11 +13,11 @@ const PUBLIC = path.join(__dirname, '..', 'public');
 const MAX_BODY = 16 * 1024;
 const WRITE_LIMIT = Number(process.env.RATE_LIMIT_WRITE) || 120; // per 10 s per address
 const READ_LIMIT = Number(process.env.RATE_LIMIT_READ) || 600;
-const CLI_ENV_ENABLED = process.env.ENABLE_CLI_ENV !== '0';
 
 const engine = new Engine();
 const director = new Director(engine);
 const experiment = new Experiment(engine);
+const proposals = new Proposals();
 let ready = false;
 let initError = null;
 
@@ -69,8 +70,20 @@ function readJson(req) {
   });
 }
 
-// Cross-site request forgery guard: browsers always send Origin on cross-origin POSTs.
+// DNS-rebinding guard. A page on evil.example can be re-pointed at 127.0.0.1 and then talks to this server as
+// "same-origin", with Origin and Host both naming evil.example. Only loopback names (plus ALLOWED_HOSTS) are served.
+const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '::1', ...(process.env.ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)]);
+function hostAllowed(req) {
+  const raw = String(req.headers.host || '').toLowerCase();
+  const name = raw.startsWith('[') ? raw.slice(1, raw.indexOf(']')) : raw.split(':')[0];
+  return ALLOWED_HOSTS.has(name);
+}
+
+// Cross-site request forgery guard for writes: Origin (when present) must match Host, and fetch-metadata must say
+// the request came from our own pages (or from a non-browser client, which sends none).
 function sameOrigin(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') return false;
   const origin = req.headers.origin;
   if (!origin) return true; // curl, tests, server-to-server
   try { return new URL(origin).host === req.headers.host; } catch { return false; }
@@ -106,21 +119,25 @@ async function api(req, res, url) {
     if (verb === 'state' && m === 'GET') return send(res, 200, await engine.state(id));
     if (verb === 'console' && m === 'GET') return send(res, 200, await engine.console(id));
     if (verb === 'postmortem' && m === 'GET') return send(res, 200, engine.postmortem(id), 'text/markdown; charset=utf-8');
-    if (verb === 'cli-env' && m === 'GET') {
-      if (!CLI_ENV_ENABLED) throw new HttpError(404, 'Disabled');
-      return send(res, 200, await engine.cliEnv(id), 'text/plain; charset=utf-8');
-    }
+    if (verb === 'environment' && m === 'GET') return send(res, 200, engine.environmentInfo(id)); // client-side SDK key: public by design
     if (verb === 'start' && m === 'POST') {
       const player = str(body.player, 'player', 40);
       return send(res, 200, await engine.start(id, player));
     }
     if (verb === 'reset' && m === 'POST') { await engine.provision(engine.missions[id]); return send(res, 200, await engine.state(id)); }
     if (verb === 'hint' && m === 'POST') return send(res, 200, await engine.hint(id));
-    if (verb === 'preview' && m === 'POST') return send(res, 200, engine.preview(id, parseAction(body, engine.missions[id])));
-    if (verb === 'actions' && m === 'POST') {
+    if (verb === 'proposals' && m === 'POST') {
       if (engine.runs[id].status !== 'running') throw new HttpError(409, 'Mission is not running. Start it first.');
       const action = parseAction(body, engine.missions[id]);
-      const out = await engine.apply(id, { ...action, approved: body.approved === true, approver: str(body.approver, 'approver', 40) || 'engineer' });
+      await engine.snapshot(id);
+      const ticket = proposals.create(id, engine.runs[id].token, action);
+      return send(res, 200, { ...ticket, action, preview: action.type === 'remove_override' ? null : engine.preview(id, action) });
+    }
+    if (verb === 'actions' && m === 'POST') {
+      if (engine.runs[id].status !== 'running') throw new HttpError(409, 'Mission is not running. Start it first.');
+      // the applied action comes from the stored proposal; nothing action-shaped in this body is trusted
+      const action = proposals.redeem(body.proposalId, id, engine.runs[id].token);
+      const out = await engine.apply(id, { ...action, approver: str(body.approver, 'approver', 40) || 'engineer' });
       return send(res, 200, { ...out, state: await engine.state(id) });
     }
   }
@@ -142,6 +159,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const ip = req.socket.remoteAddress || '';
   try {
+    if (!hostAllowed(req)) throw new HttpError(403, 'Host not allowed');
     if (limited(ip, req.method === 'GET' ? 'read' : 'write')) throw new HttpError(429, 'Too many requests');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     return serveStatic(req, res, url);

@@ -147,21 +147,22 @@ const dlg = { approve: $('#dlgApprove'), debrief: $('#dlgDebrief'), post: $('#dl
 
 async function propose(action) {
   if (state.snap.status !== 'running') return toast('The mission is not running.', 'error');
-  state.pending = { kind: 'action', action };
   const verb = { set_flag: `${action.enabled ? 'Enable' : 'Disable'} ${action.feature} for EVERYONE`, segment_override: `Override ${action.feature} = ${action.enabled ? 'ON' : 'OFF'} for segment "${action.segment}"`, remove_override: `Remove override on ${action.feature} for "${action.segment}"` }[action.type];
   $('#apTitle').textContent = verb;
   $('#apDiff').textContent = `feature : ${action.feature}\n${action.enabled === undefined ? 'change  : remove segment override' : `enabled : ${action.enabled}`}\n${action.segment ? `segment : ${action.segment}` : 'scope   : all identities in this environment'}`;
-  $('#apImpact').innerHTML = '<p class="dim">Estimating blast radius…</p>';
+  $('#apImpact').innerHTML = '<p class="dim">Asking the server for a proposal…</p>';
   $('#apNote').textContent = 'Applies to the training environment via the Flagsmith Admin API. Recorded in the captain\'s log.';
-  $('#apYes').textContent = 'Approve & apply';
+  $('#apYes').textContent = 'Approve & apply'; $('#apYes').disabled = true;
+  state.pending = null;
   dlg.approve.showModal(); alarm();
-  state.proposed = action.type === 'segment_override';
   try {
-    if (action.type !== 'remove_override') {
-      const p = await api('POST', `/missions/${state.mission}/preview`, action);
-      $('#apImpact').innerHTML = renderImpact(p) + '<p class="fine">Estimated from the segment rule. Flagsmith decides the real outcome once applied.</p>';
-    } else $('#apImpact').innerHTML = '';
-  } catch (e) { $('#apImpact').innerHTML = `<p class="fine">${esc(e.message)}</p>`; }
+    // the server issues a single-use approval bound to exactly this action; approving redeems it
+    const p = await api('POST', `/missions/${state.mission}/proposals`, action);
+    state.pending = { kind: 'action', proposalId: p.proposalId };
+    state.proposed = action.type === 'segment_override';
+    $('#apImpact').innerHTML = p.preview ? renderImpact(p.preview) + '<p class="fine">Estimated from the segment rule. Flagsmith decides the real outcome once applied.</p>' : '';
+    $('#apYes').disabled = false;
+  } catch (e) { $('#apImpact').innerHTML = `<p class="fine" role="alert">${esc(e.message)}</p>`; }
 }
 
 async function proposeIncident() {
@@ -172,7 +173,7 @@ async function proposeIncident() {
     $('#apDiff').textContent = `${p.summary.briefing[0]}\n\nexpected affected: ${p.summary.expectedAffected}/${p.summary.population}\non approval it will:\n - ${p.willDo.join('\n - ')}`;
     $('#apImpact').innerHTML = '';
     $('#apNote').textContent = 'Nothing has been created yet. The Director is deterministic and template-driven (no LLM).';
-    $('#apYes').textContent = 'Approve & create';
+    $('#apYes').textContent = 'Approve & create'; $('#apYes').disabled = false;
     dlg.approve.showModal();
   } catch (e) { toast(e.message, 'error'); }
 }
@@ -189,7 +190,7 @@ $('#apYes').onclick = async () => {
       toast(`Incident created and self-verified: ${r.selfCheck.startedBroken} affected at start, surgical fix → grade ${r.selfCheck.grade}.`);
       dlg.approve.close(); return showTitle();
     }
-    const r = await api('POST', `/missions/${state.mission}/actions`, { ...pending.action, approved: true, approver: 'engineer' });
+    const r = await api('POST', `/missions/${state.mission}/actions`, { proposalId: pending.proposalId, approver: 'engineer' });
     state.snap = r.state; beep(r.affectedAfter < r.affectedBefore ? 784 : 180, 0.2, 'triangle', 0.05);
     dlg.approve.close(); render(); await loadConsole(); onStatus();
   } catch (e) { dlg.approve.close(); toast(e.message, 'error'); } finally { btn.disabled = false; }

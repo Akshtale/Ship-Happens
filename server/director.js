@@ -76,7 +76,7 @@ class Director {
     // self-check: the mission must start broken, and the intended fix must verifiably yield S
     await this.engine.start(m.id, 'director-selfcheck');
     const broken = (await this.engine.snapshot(m.id, true)).affected;
-    const fix = await this.engine.apply(m.id, { type: 'segment_override', ...m.solution, approved: true, approver: 'director-selfcheck' });
+    const fix = await this.engine.apply(m.id, { type: 'segment_override', ...m.solution, approver: 'director-selfcheck' });
     const grade = this.engine.runs[m.id].result && this.engine.runs[m.id].result.grade;
     await this.engine.provision(m); // back to the broken starting state
     const ok = broken > 0 && fix.affectedAfter === 0 && grade === 'S';
