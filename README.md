@@ -1,4 +1,6 @@
-# 🚀 SHIP HAPPENS
+<p align="center"><img src="public/assets/brand/logo/ship-happens-lockup-light.svg" alt="SHIP HAPPENS" width="360"></p>
+
+# SHIP HAPPENS
 
 **The first release you'll have to survive.**
 An incident-response escape room where every disaster is a real feature-flag problem, running on **self-hosted [Flagsmith](https://github.com/Flagsmith/flagsmith)**.

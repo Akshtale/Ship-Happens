@@ -2,7 +2,7 @@ import { $, $$, api, esc, fmtTime, announce, toast, store, reducedMotion, setHtm
 import { beep, jingle, alarm, isMuted, setMuted } from './audio.js';
 import { startStars } from './stars.js';
 import { renderShip } from './ship.js';
-import { renderSystems, renderCrew, renderInspector, renderLog, renderConsole, renderImpact } from './views.js';
+import { renderSystems, renderCrew, renderInspector, renderLog, renderConsole, renderImpact, mark } from './views.js';
 import { createCoach } from './coach.js';
 
 const EXPERIMENT_MISSION = 'oxygen-crisis';
@@ -53,10 +53,13 @@ async function showTitle() {
     await new Promise((r) => setTimeout(r, 2000));
   }
   const missions = await api('GET', '/missions');
+  const icon = (name) => `<span class="chipico"><img src="assets/brand/ui/${name}-light.svg" alt="" width="24" height="24"></span>`;
+  const missionIcon = (m) => (m.generated ? 'repair' : /oxygen|life|air/.test(m.id) ? 'life-support' : 'flag-target');
   box.innerHTML = missions.map((m) => `<button type="button" class="mission-card" data-id="${esc(m.id)}">
-      <span class="meta"><span>${'★'.repeat(m.difficulty)}${'☆'.repeat(Math.max(0, 3 - m.difficulty))}</span><span>${Math.round(m.timeLimitSec / 60)} min</span>${m.generated ? '<span class="tag">Director</span>' : ''}</span>
-      <h3>${esc(m.title)}</h3><span class="dim">${esc(m.ship)}</span><span class="go">▶ Enter control room</span></button>`).join('')
-    + `<button type="button" class="mission-card director" id="director"><span class="meta"><span class="tag">Template-driven</span></span><h3>Chaos Director</h3><span class="dim">Generates a brand-new incident. Asks for your approval first, then proves it is solvable.</span><span class="go">▶ Generate an incident</span></button>`;
+      ${icon(missionIcon(m))}
+      <span class="meta"><span>${'★'.repeat(m.difficulty)}${'☆'.repeat(Math.max(0, 3 - m.difficulty))} · ${Math.round(m.timeLimitSec / 60)} min</span>${m.generated ? '<span class="tag">Director</span>' : ''}</span>
+      <h3>${esc(m.title)}</h3><span class="dim">${esc(m.ship)}</span><span class="go">Enter control room →</span></button>`).join('')
+    + `<button type="button" class="mission-card director" id="director">${icon('preview')}<span class="meta"><span class="tag">Template-driven</span></span><h3>Chaos Director</h3><span class="dim">Generates a brand-new incident. Asks for your approval first, then proves it is solvable.</span><span class="go">Generate an incident →</span></button>`;
   $$('.mission-card[data-id]', box).forEach((b) => (b.onclick = () => enter(b.dataset.id)));
   $('#director').onclick = proposeIncident;
   const q = new URLSearchParams(location.search).get('mission');
@@ -111,7 +114,9 @@ function render() {
   if (alert && !document.body.classList.contains('red-alert')) alarm();
   document.body.classList.toggle('red-alert', alert);
 
-  setHtml($('#ship'), renderShip(s.systems));
+  const ship = renderShip(s.systems);
+  $('#vessel').dataset.layout = ship.layout;
+  setHtml($('#ship'), ship.html);
   renderSystems($('#systems'), s.systems);
   renderCrew($('#crew'), s.crew, state.sel);
   renderInspector($('#inspector'), s.crew, state.sel);
@@ -213,7 +218,7 @@ function showDebrief() {
   $('#dbStats').innerHTML = s.status === 'resolved'
     ? [['Score', r.score], ['Time', fmtTime(r.elapsedSec)], ['Changes', r.actions], ['Hints', r.hints], ['Collateral', r.collateral]].map(([k, v]) => `<div class="stat"><label>${k}</label><output>${v}</output></div>`).join('')
     : `<div class="stat"><label>Still affected</label><output>${r.affected}</output></div>`;
-  $('#dbVerify').textContent = r.verifiedByFlagsmith ? '✔ Verified by re-evaluating every identity against live Flagsmith.' : 'Look at what the failing crew have in common.';
+  $('#dbVerify').innerHTML = r.verifiedByFlagsmith ? `${mark('verified', 'lg')}Verified by re-evaluating every identity against live Flagsmith.` : `${mark('warning', 'lg')}Look at what the failing crew have in common.`;
   dlg.debrief.showModal(); jingle(s.status === 'resolved');
   announce(`${s.status === 'resolved' ? 'Ship saved' : 'Ship lost'}. Grade ${r.grade}.`);
 }

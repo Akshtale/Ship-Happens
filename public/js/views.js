@@ -8,11 +8,14 @@ export function crewClass(c) {
   return c.protected ? 'saved' : 'ok';
 }
 
-const STATUS_TEXT = { fail: '✖ failing', saved: '◆ protected', ok: '✔ stable' };
+const MARKS = 'assets/brand/marks/';
+export const mark = (name, cls = '') => `<img class="mark ${cls}" src="${MARKS}status-${name}.svg" alt="" width="14" height="14">`;
+const STATUS_TEXT = { fail: `${mark('critical')}failing`, saved: '<span class="mark" aria-hidden="true">◆</span>protected', ok: `${mark('verified')}stable` };
 
 export function renderSystems(el, systems) {
   // structure (labels + status) changes rarely; the health value changes every tick and is patched in place
-  const changed = setHtml(el, systems.map((s) => `<div class="sys ${s.status}" data-id="${esc(s.id)}">
+  const changed = setHtml(el, systems.map((s, i) => `<div class="sys ${s.status}" data-id="${esc(s.id)}">
+    <span class="sys-num" aria-hidden="true">${i + 1}</span>
     <div class="sys-top"><span>${esc(s.label)}</span><span class="state">${esc(s.status)}</span></div>
     <div class="meter" role="meter" aria-label="${esc(s.label)} health" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>`).join(''));
   if (changed) el.__meters = null;
@@ -46,8 +49,8 @@ export function renderInspector(el, crew, selectedId) {
       <span class="switch ${f.enabled ? 'on' : 'off'}">${f.enabled ? 'ON' : 'OFF'}</span> <b>${esc(k)}</b>
       <div class="reason ${/TARGETING/.test(f.reason) ? 'match' : ''}">reason: ${esc(f.reason)}</div></div>`).join('')}
     ${c.failing
-      ? `<div class="verdict bad">✖ ${esc(c.failures.map((f) => f.effect).join(' '))}</div>`
-      : '<div class="verdict good">✔ No active failure for this crew member.</div>'}`);
+      ? `<div class="verdict bad">${mark('critical')}${esc(c.failures.map((f) => f.effect).join(' '))}</div>`
+      : `<div class="verdict good">${mark('verified')}No active failure for this crew member.</div>`}`);
 }
 
 export function renderLog(el, log) {
@@ -69,8 +72,8 @@ export function renderConsole(featuresEl, segmentsEl, data) {
 }
 
 export function renderImpact(p) {
-  const chips = p.crew.map((c) => `<span class="chip ${c.failing ? 'fix' : 'collateral'}">${c.failing ? '✔' : '⚠'} ${esc(c.label)}</span>`).join('');
-  return `<div class="impact">
+  const chips = p.crew.map((c) => `<span class="chip ${c.failing ? 'fix' : 'collateral'}">${mark(c.failing ? 'verified' : 'warning')}${esc(c.label)}</span>`).join('');
+  return `<div class="ico-head mono-caps"><img src="assets/brand/ui/blast-radius-light.svg" alt="" width="18" height="18">Blast radius (estimate)</div><div class="impact">
       <div class="rescue"><span class="mono-caps dim">Would rescue</span><output>${p.rescues}</output></div>
       <div class="collateral"><span class="mono-caps dim">Collateral</span><output>${p.collateral}</output></div>
       <div><span class="mono-caps dim">Blast radius</span><output>${p.count}/${p.total}</output></div></div>
