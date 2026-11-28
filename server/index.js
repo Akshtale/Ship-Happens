@@ -25,6 +25,7 @@ const server = http.createServer(async (req, res) => {
         const id = parts[2]; const verb = parts[3];
         if (verb === 'state' && req.method === 'GET') return send(res, 200, await engine.state(id));
         if (verb === 'console' && req.method === 'GET') return send(res, 200, await engine.console(id));
+        if (verb === 'cli-env' && req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(await engine.cliEnv(id)); }
         if (verb === 'start' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, await engine.start(id, b.player)); }
         if (verb === 'reset' && req.method === 'POST') { await engine.provision(engine.missions[id]); return send(res, 200, await engine.state(id)); }
         if (verb === 'actions' && req.method === 'POST') {

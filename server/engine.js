@@ -35,6 +35,15 @@ class Engine {
     for (const m of Object.values(this.missions)) await this.provision(m);
   }
 
+  // Credentials for the official Flagsmith CLI (demo/training instance only).
+  async cliEnv(mId) {
+    if (!this.masterKey) this.masterKey = (await this.fs.admin('POST', `/organisations/${this.orgId}/master-api-keys/`, { name: 'ship-happens-cli-' + Date.now() })).key;
+    const c = this.projects[mId]; const u = new URL(process.env.PUBLIC_FLAGSMITH_URL || 'http://localhost:8000');
+    const host = u.host.replace(/[^A-Za-z0-9]/g, '_');
+    return [`export FLAGSMITH_API_URL=${u.origin}`, `export FLAGSMITH_SDK_API_URL=${u.origin}`, `export FLAGSMITH_API_KEY_${host}=${this.masterKey}`,
+      `export FLAGSMITH_PROJECT="${PROJECT_NAME}"`, `export FLAGSMITH_ENVIRONMENT=${c.envKey}`, 'export FLAGSMITH_NO_INPUT=1'].join('\n') + '\n';
+  }
+
   // ---------- provisioning (idempotent; also used as RESET) ----------
   async provision(m) {
     const A = (...a) => this.fs.admin(...a);
