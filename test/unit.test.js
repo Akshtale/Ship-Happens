@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { serializeIdentity } = require('../server/flagsmith');
 const { Proposals } = require('../server/proposals');
+const { hostName } = require('../server/validate');
 
 test('whole-number traits compared with fractional thresholds are sent as floats (Flagsmith coerces conditions to the trait type)', () => {
   const body = serializeIdentity('u1', { app_version: 4, region: 'eu', deck: 7 }, new Set(['app_version']));
@@ -41,4 +42,14 @@ test('proposals expire', () => {
   const a = p.create('m1', 'r', { type: 'set_flag', feature: 'f', enabled: false });
   const realNow = Date.now; Date.now = () => realNow() + 121000;
   try { assert.throws(() => p.redeem(a.proposalId, 'm1', 'r'), /No valid approval/); } finally { Date.now = realNow; }
+});
+
+test('hostName normalises Host headers and configured names (ports, brackets, trailing dot, case)', () => {
+  assert.equal(hostName('localhost:3000'), 'localhost');
+  assert.equal(hostName('LOCALHOST'), 'localhost');
+  assert.equal(hostName('[::1]:3000'), '::1');
+  assert.equal(hostName('my-laptop.local:3000'), 'my-laptop.local', 'an operator may paste host:port into ALLOWED_HOSTS');
+  assert.equal(hostName('example.com.'), 'example.com');
+  assert.equal(hostName(undefined), '');
+  assert.equal(hostName('evil.example:3000'), 'evil.example');
 });

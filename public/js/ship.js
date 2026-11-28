@@ -15,8 +15,7 @@ export function renderShip(systems) {
       <g class="windows"><rect x="${x + 10}" y="74" width="${(mw - 36) / 3}" height="8"/><rect x="${x + 14 + (mw - 36) / 3}" y="74" width="${(mw - 36) / 3}" height="8"/><rect x="${x + 18 + 2 * (mw - 36) / 3}" y="74" width="${(mw - 36) / 3}" height="8"/></g>
       <circle class="light" cx="${x + mw - 12}" cy="${66 + 14}" r="3.5"/>
       <text class="room-name" x="${cx}" y="116">${esc(s.label)}</text>
-      <text class="room-stat" x="${cx}" y="136">${esc(s.status)}</text>
-      <text class="room-stat" x="${cx}" y="152">${s.health}%</text>
+      <text class="room-stat" x="${cx}" y="142">${esc(s.status)}</text>
       ${i < n - 1 ? `<path class="conduit conduit-in" d="M${x + mw} 116 H${x + mw + gap}"/>` : ''}
     </g>`;
   }).join('');

@@ -6,7 +6,7 @@ const { Engine } = require('./engine');
 const { Director } = require('./director');
 const { Experiment } = require('./experiment');
 const { Proposals } = require('./proposals');
-const { HttpError, isId, parseAction, str, int } = require('./validate');
+const { HttpError, isId, parseAction, str, int, hostName } = require('./validate');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -72,12 +72,8 @@ function readJson(req) {
 
 // DNS-rebinding guard. A page on evil.example can be re-pointed at 127.0.0.1 and then talks to this server as
 // "same-origin", with Origin and Host both naming evil.example. Only loopback names (plus ALLOWED_HOSTS) are served.
-const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '::1', ...(process.env.ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)]);
-function hostAllowed(req) {
-  const raw = String(req.headers.host || '').toLowerCase();
-  const name = raw.startsWith('[') ? raw.slice(1, raw.indexOf(']')) : raw.split(':')[0];
-  return ALLOWED_HOSTS.has(name);
-}
+const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '::1', ...(process.env.ALLOWED_HOSTS || '').split(',').map(hostName).filter(Boolean)]);
+function hostAllowed(req) { return ALLOWED_HOSTS.has(hostName(req.headers.host)); }
 
 // Cross-site request forgery guard for writes: Origin (when present) must match Host, and fetch-metadata must say
 // the request came from our own pages (or from a non-browser client, which sends none).

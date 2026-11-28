@@ -88,6 +88,17 @@ class Engine {
 
   use(mId) { return this.projects[mId]; }
 
+  /** Drop a mission that failed verification: in-memory state plus (best effort) what was provisioned in Flagsmith. */
+  async forget(mId) {
+    const m = this.missions[mId]; const c = this.projects[mId];
+    delete this.missions[mId]; delete this.projects[mId]; delete this.runs[mId]; delete this.cache[mId];
+    if (!m || !c) return;
+    const A = (...a) => this.fs.admin(...a).catch(() => {});
+    await A('DELETE', `/environments/${c.envKey}/`);
+    for (const id of Object.values(c.featureIds)) await A('DELETE', `/projects/${c.projectId}/features/${id}/`);
+    for (const id of Object.values(c.segmentIds)) await A('DELETE', `/projects/${c.projectId}/segments/${id}/`);
+  }
+
   async resetState(m) {
     const c = this.use(m.id);
     // remove any segment overrides left over from a previous run
@@ -169,6 +180,7 @@ class Engine {
     if (a.type === 'set_flag') {
       const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?feature=${fid}`)).results;
       const st = states.find((s) => !s.feature_segment && !s.identity);
+      if (!st) throw new HttpError(409, 'Feature state not found in this environment');
       await this.fs.admin('PATCH', `/environments/${c.envKey}/featurestates/${st.id}/`, { enabled: !!a.enabled });
       desc = `set ${a.feature} = ${a.enabled ? 'ON' : 'OFF'} for EVERYONE`;
     } else if (a.type === 'segment_override') {
@@ -191,7 +203,8 @@ class Engine {
     } else if (a.type === 'remove_override') {
       const sid = c.segmentIds[a.segment];
       const existing = (await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${fid}`)).results.find((x) => x.segment === sid);
-      if (existing) await this.fs.admin('DELETE', `/features/feature-segments/${existing.id}/`);
+      if (!existing) throw new HttpError(409, 'There is no such override to remove'); // a no-op must not be logged or scored as a change
+      await this.fs.admin('DELETE', `/features/feature-segments/${existing.id}/`);
       desc = `removed override on ${a.feature} for segment "${a.segment}"`;
     } else throw new HttpError(400, 'Unknown action type');
 

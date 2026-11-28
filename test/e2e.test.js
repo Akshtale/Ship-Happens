@@ -158,7 +158,9 @@ test('experiment: Flagsmith assigns a stable variant and records exposure + conv
   assert.equal((await api('POST', '/experiment/assign', { player, simulated: true })).body.variant, a.variant, 'sticky assignment');
   assert.equal((await api('POST', '/experiment/event', { player, event: 'diagnosed' })).body.accepted, true);
   assert.equal((await api('POST', '/experiment/event', { player, event: 'diagnosed' })).body.accepted, false, 'deduplicated');
-  assert.equal((await api('POST', '/experiment/event', { player: 'never-exposed', event: 'diagnosed' })).body.accepted, false, 'no conversion without exposure');
+  const ne = (await api('POST', '/experiment/event', { player: 'never-exposed', event: 'diagnosed' })).body;
+  assert.equal(ne.accepted, false, 'no conversion without exposure');
+  assert.equal(ne.reason, 'not-exposed', 'the caller is told why, so it can re-assign (e.g. after a bridge restart)');
   assert.equal((await api('POST', '/experiment/event', { player, event: 'DROP' })).body.accepted, false, 'unknown events refused');
   const rep = (await api('GET', '/experiment')).body;
   assert.equal(rep.ready, true);
@@ -251,4 +253,13 @@ test('an approval cannot be reused after the mission is reset or in another miss
 test('proposals are refused when the mission is not running', async () => {
   await api('POST', '/missions/oxygen-crisis/reset');
   assert.equal((await api('POST', '/missions/oxygen-crisis/proposals', { type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false })).status, 409);
+});
+
+test('removing an override that does not exist is refused and is not logged or scored as a change', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset'); await api('POST', '/missions/oxygen-crisis/start', {});
+  const r = await act('oxygen-crisis', { type: 'remove_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits' });
+  assert.equal(r.status, 409);
+  const s = (await api('GET', '/missions/oxygen-crisis/state')).body;
+  assert.equal(s.log.filter((l) => l.kind === 'change').length, 0, 'no phantom change in the audit log');
+  assert.equal(s.affected, 5);
 });

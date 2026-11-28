@@ -7,7 +7,7 @@
 // This is deliberately NOT an HTTP endpoint: it mints an organisation Master API key, so it runs only for someone
 // who can already exec into the container. Every call revokes the keys earlier calls created (rotation), so at most
 // one "ship-happens-cli-*" key is ever live.
-const { Flagsmith, BASE } = require('./flagsmith');
+const { Flagsmith } = require('./flagsmith');
 const { PROJECT_NAME } = require('./engine');
 const { isId } = require('./validate');
 
@@ -43,5 +43,4 @@ const PREFIX = 'ship-happens-cli-';
     `export FLAGSMITH_ENVIRONMENT=${env.api_key}`,
     'export FLAGSMITH_NO_INPUT=1',
   ].join('\n') + '\n');
-  void BASE;
 })().catch((e) => { console.error(e.message); process.exit(1); });

@@ -1,6 +1,6 @@
 # Third-party components
 
-The app has **zero npm runtime dependencies**. Vendored assets and pinned images:
+The app has **zero npm runtime dependencies**. Vendored assets and base images (Flagsmith is pinned to a patch version; Postgres and Node use major-version tags):
 
 | Component | Version | License | Where |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-import { esc, applyDynamic } from './util.js';
+import { esc, applyDynamic, setHtml } from './util.js';
 
 const ECG_OK = 'M0 11 H18 L22 3 L27 19 L31 11 H58 H78 L82 3 L87 19 L91 11 H118 H138 L142 3 L147 19 L151 11 H178';
 const ECG_FLAT = 'M0 11 H180';
@@ -11,28 +11,35 @@ export function crewClass(c) {
 const STATUS_TEXT = { fail: '✖ failing', saved: '◆ protected', ok: '✔ stable' };
 
 export function renderSystems(el, systems) {
-  el.innerHTML = systems.map((s) => `<div class="sys ${s.status}">
+  // structure (labels + status) changes rarely; the health value changes every tick and is patched in place
+  const changed = setHtml(el, systems.map((s) => `<div class="sys ${s.status}" data-id="${esc(s.id)}">
     <div class="sys-top"><span>${esc(s.label)}</span><span class="state">${esc(s.status)}</span></div>
-    <div class="meter" role="meter" aria-label="${esc(s.label)} health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s.health}"><i data-w="${s.health}"></i></div></div>`).join('');
-  applyDynamic(el);
+    <div class="meter" role="meter" aria-label="${esc(s.label)} health" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>`).join(''));
+  if (changed) el.__meters = null;
+  const meters = el.__meters || (el.__meters = [...el.querySelectorAll('.meter')]);
+  systems.forEach((s, i) => {
+    const m = meters[i]; if (!m) return;
+    m.setAttribute('aria-valuenow', String(s.health));
+    m.firstElementChild.style.setProperty('--w', String(s.health));
+  });
 }
 
 export function renderCrew(el, crew, selectedId) {
-  el.innerHTML = crew.map((c) => {
+  setHtml(el, crew.map((c) => {
     const k = crewClass(c);
     return `<button type="button" class="crew-card ${k}" data-id="${esc(c.id)}" aria-pressed="${c.id === selectedId}">
       <span class="name">${esc(c.label)}</span>
       <span class="status"><span>${STATUS_TEXT[k]}</span></span>
       <svg class="ecg" viewBox="0 0 120 22" preserveAspectRatio="none" aria-hidden="true"><path class="beat" d="${k === 'fail' ? ECG_FLAT : ECG_OK}"/></svg>
     </button>`;
-  }).join('');
+  }).join(''));
 }
 
 export function renderInspector(el, crew, selectedId) {
   const c = crew.find((x) => x.id === selectedId);
   if (!c) { el.className = 'inspector-empty'; return; }
   el.className = '';
-  el.innerHTML = `<div><b>${esc(c.label)}</b> <span class="dim">(${esc(c.id)})</span></div>
+  setHtml(el, `<div><b>${esc(c.label)}</b> <span class="dim">(${esc(c.id)})</span></div>
     <dl class="kv">${Object.entries(c.traits).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     <div class="mono-caps dim">Flagsmith evaluation</div>
     ${Object.entries(c.flags).map(([k, f]) => `<div class="eval-row">
@@ -40,11 +47,11 @@ export function renderInspector(el, crew, selectedId) {
       <div class="reason ${/TARGETING/.test(f.reason) ? 'match' : ''}">reason: ${esc(f.reason)}</div></div>`).join('')}
     ${c.failing
       ? `<div class="verdict bad">✖ ${esc(c.failures.map((f) => f.effect).join(' '))}</div>`
-      : '<div class="verdict good">✔ No active failure for this crew member.</div>'}`;
+      : '<div class="verdict good">✔ No active failure for this crew member.</div>'}`);
 }
 
 export function renderLog(el, log) {
-  el.innerHTML = log.slice().reverse().map((l) => `<div class="${esc(l.kind)}"><time>${new Date(l.t).toLocaleTimeString()}</time>${esc(l.text)}${l.kind === 'change' ? ` <b>(affected ${l.affectedBefore} → ${l.affectedAfter})</b>` : ''}</div>`).join('');
+  setHtml(el, log.slice().reverse().map((l) => `<div class="${esc(l.kind)}"><time>${new Date(l.t).toLocaleTimeString()}</time>${esc(l.text)}${l.kind === 'change' ? ` <b>(affected ${l.affectedBefore} → ${l.affectedAfter})</b>` : ''}</div>`).join(''));
 }
 
 export function renderConsole(featuresEl, segmentsEl, data) {

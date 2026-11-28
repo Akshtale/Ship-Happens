@@ -116,7 +116,9 @@ class Experiment {
 
   /** Record a conversion event once per player (only for players who were exposed). */
   record(player, event) {
-    if (!this.ready || !EVENTS.includes(event) || !this.variants || !this.variants.has(player)) return { accepted: false };
+    if (!this.ready || !EVENTS.includes(event)) return { accepted: false, reason: 'unavailable' };
+    // exposure lives in this process's memory: after a restart the caller must re-assign (first exposure wins in Flagsmith)
+    if (!this.variants || !this.variants.has(player)) return { accepted: false, reason: 'not-exposed' };
     const key = event + ':' + player;
     if (this.seen.has(key)) return { accepted: false, duplicate: true };
     this.seen.add(key);

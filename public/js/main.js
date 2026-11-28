@@ -1,4 +1,4 @@
-import { $, $$, api, esc, fmtTime, announce, toast, store, reducedMotion } from './util.js';
+import { $, $$, api, esc, fmtTime, announce, toast, store, reducedMotion, setHtml } from './util.js';
 import { beep, jingle, alarm, isMuted, setMuted } from './audio.js';
 import { startStars } from './stars.js';
 import { renderShip } from './ship.js';
@@ -14,7 +14,15 @@ function player() {
   if (!id) { id = 'p-' + crypto.randomUUID().slice(0, 12); store.set('sh_player', id); }
   return id;
 }
-const track = (event) => api('POST', '/experiment/event', { player: player(), event }).catch(() => {});
+const track = async (event) => {
+  try {
+    let r = await api('POST', '/experiment/event', { player: player(), event });
+    if (!r.accepted && r.reason === 'not-exposed') { // e.g. the bridge restarted since this player was exposed: re-expose, retry once
+      await api('POST', '/experiment/assign', { player: player() });
+      r = await api('POST', '/experiment/event', { player: player(), event });
+    }
+  } catch { /* experiment is optional */ }
+};
 
 /* ---------------- title screen ---------------- */
 const TRANSMISSION = ['VESSEL: SS PRODUCTION', 'STATUS: CRITICAL', 'LAST DEPLOYMENT: 7 MINUTES AGO', 'CAUSE: UNKNOWN', '', 'YOU ARE THE LAST ENGINEER ONLINE.'].join('\n');
@@ -103,7 +111,7 @@ function render() {
   if (alert && !document.body.classList.contains('red-alert')) alarm();
   document.body.classList.toggle('red-alert', alert);
 
-  $('#ship').innerHTML = renderShip(s.systems);
+  setHtml($('#ship'), renderShip(s.systems));
   renderSystems($('#systems'), s.systems);
   renderCrew($('#crew'), s.crew, state.sel);
   renderInspector($('#inspector'), s.crew, state.sel);

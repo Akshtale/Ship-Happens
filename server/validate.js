@@ -37,4 +37,10 @@ function parseAction(body, mission) {
   return a;
 }
 
-module.exports = { HttpError, isId, str, int, parseAction };
+// Host header / configured host -> bare lowercase name (no port, no brackets, no trailing dot)
+const hostName = (raw) => {
+  const h = String(raw || '').trim().toLowerCase();
+  return (h.startsWith('[') ? h.slice(1, h.indexOf(']')) : h.split(':')[0]).replace(/\.$/, '');
+};
+
+module.exports = { HttpError, isId, str, int, parseAction, hostName };

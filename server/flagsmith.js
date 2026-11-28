@@ -5,7 +5,9 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Str0ng-Passw0rd!';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function http(method, path, { body, headers = {}, ok404 = false } = {}) {
+// A reset keep-alive socket can fail AFTER the server committed the request, so only repeat requests that are safe to repeat:
+// everything except POST, plus POSTs the caller marks idempotent (identity evaluation, events: first exposure wins).
+async function http(method, path, { body, headers = {}, ok404 = false, retry = method !== 'POST' } = {}) {
   let res;
   for (let attempt = 0; ; attempt++) {
     try {
@@ -16,7 +18,7 @@ async function http(method, path, { body, headers = {}, ok404 = false } = {}) {
       });
       break;
     } catch (e) { // keep-alive sockets get reset by the Flagsmith container now and then
-      if (attempt >= 3) throw e;
+      if (!retry || attempt >= 3) throw e;
       await sleep(150 * (attempt + 1));
     }
   }
@@ -73,6 +75,7 @@ class Flagsmith {
   async evaluateIdentity(envKey, identifier, traits, floatProps) {
     const r = await http('POST', '/api/v1/identities/', {
       headers: { 'X-Environment-Key': envKey },
+      retry: true, // read-only evaluation (identity upsert is idempotent)
       body: serializeIdentity(identifier, traits, floatProps),
     });
     const flags = {};
@@ -84,7 +87,7 @@ class Flagsmith {
 
   // Server-side SDK event ingestion (experiments). Same path the Flagsmith ingestion server uses.
   sendEvents(envKey, events) {
-    return http('POST', '/api/v1/events', { headers: { 'X-Environment-Key': envKey }, body: { events } });
+    return http('POST', '/api/v1/events', { headers: { 'X-Environment-Key': envKey }, body: { events }, retry: true });
   }
 }
 

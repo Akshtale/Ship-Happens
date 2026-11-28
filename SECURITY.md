@@ -10,7 +10,7 @@ This is a training simulator meant to run on `localhost`. What is in place, and 
 - Whitelist validation of every action (type, feature, segment, booleans); the bridge only forwards mission-defined names to the Flagsmith Admin API. Mission ids are validated before they touch a path or URL.
 - 16 KB body cap, per-address rate limits, request timeouts, no stack traces in responses.
 - All published ports bind to `127.0.0.1`. Container: non-root user, read-only filesystem, all capabilities dropped, `no-new-privileges`.
-- Zero npm runtime dependencies; Docker images pinned (`flagsmith/flagsmith:2.295.2`); Dependabot watches images and Actions.
+- Zero npm runtime dependencies; the Flagsmith image is pinned to a patch version (`flagsmith/flagsmith:2.295.2`); `postgres:16-alpine` and `node:22-alpine` use major-version tags, not digests; Dependabot watches images and Actions.
 - Regression tests for each of the above, including the attacks themselves (wrong `Host` with a matching `Origin`, cross-site fetch metadata, forged/replayed/tampered/cross-mission/stale approvals, and a scan proving no endpoint exposes a master key): `test/e2e.test.js`, `test/unit.test.js`.
 
 **Not in place (do not expose this to a network)**
