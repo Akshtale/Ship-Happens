@@ -2,3 +2,6 @@ node_modules/
 *.log
 .env
 missions/director-*.json
+
+# trailer build output (large binaries); the SRT, cue sheet and voiceover ARE committed
+docs/trailer/build/

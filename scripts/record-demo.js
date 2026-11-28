@@ -2,7 +2,7 @@
 'use strict';
 // Records a captioned screen capture of the whole demo (≈2:30) against the running stack.
 //   NODE_PATH=$(npm root -g) node scripts/record-demo.js
-// Output: docs/demo/ship-happens-demo.webm — narrate over it (see docs/DEMO_SCRIPT.md) and upload to YouTube/Loom.
+// Output: docs/demo/ship-happens-demo.webm — the earlier quick screen capture. The submission trailer is scripts/trailer/make-trailer.js.
 // Captions are injected by this script only; they are not part of the app (hence bypassCSP for the recorder).
 const { chromium } = require('playwright');
 const fs = require('fs');

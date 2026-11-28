@@ -11,7 +11,7 @@ A new feature shipped. It works for most people. For a specific group it is kill
 
 | | |
 |---|---|
-| ▶ **Demo video** | [`docs/demo/ship-happens-demo.webm`](docs/demo/ship-happens-demo.webm) (1:57, captioned) · narration script: [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) |
+| ▶ **Demo trailer** | 2:20 picture-locked cut built from real captures: cue sheet [`docs/trailer/CUE_SHEET.md`](docs/trailer/CUE_SHEET.md), conformed voiceover [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt), subtitles [`docs/trailer/ship-happens-trailer.srt`](docs/trailer/ship-happens-trailer.srt). Rebuild with `scripts/trailer/make-trailer.js` |
 | 🧪 **Flagsmith experiment screenshots** | [`docs/screenshots/`](docs/screenshots) (taken from the real Flagsmith dashboard) |
 | ✅ **Tests** | 32 tests: 27 end-to-end against live Flagsmith + 5 unit (`npm test`) |
 
@@ -104,6 +104,17 @@ AUTO_APPROVE=1 skill/flagsmith-incident-triage/scripts/demo-run.sh
 ### Chaos Director
 
 The `🎲 Chaos Director` card generates a **new** incident from seeded templates (warp drive, streaming, banking). It shows exactly what it will create, waits for approval, provisions it in Flagsmith, then **proves the mission is solvable**: it starts broken, and applying the surgical fix itself must yield grade S, otherwise the mission is discarded. Every approved incident adds a few decoy features to the shared training project.
+
+## The demo trailer
+
+The 2:20 trailer is not edited by hand: every shot is captured from the running app or the real Flagsmith dashboard by [`scripts/trailer/make-trailer.js`](scripts/trailer/make-trailer.js) (Playwright, 1080p/30fps). Each take is trimmed to the exact frame, captions are burned in from the same cue data as the SRT, and nothing on screen is a mock-up: counts, grades and evaluations are whatever that run rendered. The footage is silent; voice, music and SFX are added in the edit following the cue sheet.
+
+```bash
+NODE_PATH=$(npm root -g) STUB_FLAGSMITH_UI_FLAGS=1 node scripts/trailer/make-trailer.js   # all takes -> docs/trailer/build/ (git-ignored)
+node scripts/trailer/make-docs.js                                                          # SRT, cue sheet, voiceover
+```
+
+Two lines of the supplied voiceover were corrected because they overstated the app (before the fix both crew members evaluate identically; the blast-radius preview is an estimate). See the header of [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt).
 
 ## Tests, security, supply chain
 
