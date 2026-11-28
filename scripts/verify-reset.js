@@ -12,7 +12,7 @@ const BR = 'http://localhost:3000/api/missions/oxygen-crisis';
   const feats = (await A('GET', `/projects/${p.id}/features/?page_size=200`)).results; const f = feats.find((x) => x.name === 'oxygen_filter_v2');
   const segs = (await A('GET', `/projects/${p.id}/segments/?page_size=200`)).results; const sg = segs.find((x) => x.name === 'legacy-suits');
   // 1. identity override
-  const ids = (await A('GET', `/environments/${env.api_key}/identities/?page_size=50`)).results; const ident = ids[0];
+  const ident = (await A('GET', `/environments/${env.api_key}/identities/?q=crew_01&page_size=50`)).results.find((i) => i.identifier === 'crew_01'); // a member of the mission's own population
   const ov = await A('POST', `/environments/${env.api_key}/identities/${ident.id}/featurestates/`, { feature: f.id, enabled: false, feature_state_value: { type: 'unicode', string_value: '' }, environment: env.id, identity: ident.id });
   console.log('identity override created', ov.id, 'for', ident.identifier);
   // 2. segment rule tampering

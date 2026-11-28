@@ -318,3 +318,56 @@ test('flight recorder: initial and final evaluations, the audited change and the
   assert.doesNotMatch(JSON.stringify(rec), /api_key|envKey|token/i, 'no credentials in the record');
   await api('POST', '/missions/oxygen-crisis/reset');
 });
+
+// Every alternative root cause must be real: it starts broken in live Flagsmith, and only its own targeted fix is graded S.
+for (const missionId of ['oxygen-crisis', 'checkout-meltdown']) {
+  test(`${missionId}: every root cause starts broken and its targeted segment override earns S`, async () => {
+    const file = require(`../missions/${missionId}.json`);
+    for (const variant of [{ id: 'base', solution: file.solution }, ...file.variants]) {
+      const started = (await api('POST', `/missions/${missionId}/start`, { variant: variant.id })).body;
+      assert.ok(started.affected > 0, `${variant.id} starts broken`);
+      const p = (await api('POST', `/missions/${missionId}/proposals`, { type: 'segment_override', ...variant.solution })).body;
+      assert.equal(p.preview.collateral, 0, `${variant.id}: the targeted fix has no estimated collateral`);
+      const done = (await api('POST', `/missions/${missionId}/actions`, { proposalId: p.proposalId })).body.state;
+      assert.equal(done.status, 'resolved', `${variant.id} resolves`);
+      assert.equal(done.result.grade, 'S', `${variant.id} is graded S`);
+      const change = done.log.find((l) => l.kind === 'change');
+      assert.ok(change.calls.some((c) => c.startsWith('POST /api/v1/features/feature-segments/')), 'the recorded Flagsmith calls are the real ones');
+    }
+    await api('POST', `/missions/${missionId}/reset`, {});
+  });
+}
+
+test('replaying with "random" changes the root cause and the running state never names it', async () => {
+  const seen = [];
+  for (let i = 0; i < 3; i++) {
+    const s = (await api('POST', '/missions/checkout-meltdown/start', { variant: 'random' })).body;
+    assert.equal(s.takeaway, null);
+    assert.equal(s.result, null);
+    assert.ok(!('variant' in s) && !('variant' in s.mission) && !JSON.stringify(s).includes('"solution"'), 'neither the variant id nor the solution is sent while running');
+    seen.push(s.crew.filter((c) => c.failing).map((c) => c.id).join());
+  }
+  assert.ok(seen[0] !== seen[1] && seen[1] !== seen[2], `affected groups changed between runs: ${seen.join(' | ')}`);
+  assert.equal((await api('POST', '/missions/checkout-meltdown/start', { variant: 'made-up' })).status, 400);
+  await api('POST', '/missions/checkout-meltdown/reset', {});
+});
+
+// The agent sees only observable facts. On every root cause it must find the targeted fix, change nothing by itself,
+// and have its proposal verified by live Flagsmith once a human approves it.
+for (const missionId of ['oxygen-crisis', 'checkout-meltdown']) {
+  test(`${missionId}: the incident agent diagnoses every root cause and its approved proposal earns S`, async () => {
+    const file = require(`../missions/${missionId}.json`);
+    for (const variant of [{ id: 'base', solution: file.solution }, ...file.variants]) {
+      const before = (await api('POST', `/missions/${missionId}/start`, { variant: variant.id })).body;
+      const plan = (await api('POST', `/missions/${missionId}/agent`, {})).body;
+      assert.deepEqual(plan.proposal, { type: 'segment_override', ...variant.solution }, `${variant.id}: ${plan.reason}`);
+      const untouched = (await api('GET', `/missions/${missionId}/state`)).body;
+      assert.equal(untouched.affected, before.affected, 'investigating changes nothing');
+      assert.ok(!untouched.log.some((l) => l.kind === 'change'));
+      const done = (await act(missionId, plan.proposal)).body.state;
+      assert.equal(done.result.grade, 'S', variant.id);
+    }
+    assert.equal((await api('POST', `/missions/${missionId}/agent`, {})).status, 409, 'no investigation once the incident is over');
+    await api('POST', `/missions/${missionId}/reset`, {});
+  });
+}

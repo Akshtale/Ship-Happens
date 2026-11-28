@@ -3,91 +3,185 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>SHIP HAPPENS — the first release you'll have to survive</title>
-<meta name="description" content="An incident-response escape room where every disaster is a real feature-flag problem, powered by self-hosted Flagsmith.">
-<meta name="theme-color" content="#111820">
+<title>Ship Happens: feature-flag incident response with Flagsmith</title>
+<meta name="description" content="Practise real feature-flag incidents on self-hosted Flagsmith: diagnose with identity evaluation, target with segments, mitigate with overrides and verify.">
+<meta name="theme-color" content="#090c11">
 <link rel="icon" href="assets/brand/logo/favicon.ico" sizes="any">
 <link rel="icon" href="assets/brand/logo/app-icon.svg" type="image/svg+xml">
+<script src="js/theme.js"></script>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/app.css">
-<link rel="stylesheet" href="css/brand.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <canvas id="stars" aria-hidden="true"></canvas>
-<div class="alert-wash" aria-hidden="true"></div>
-<div class="scan" aria-hidden="true"></div>
-<div class="vignette" aria-hidden="true"></div>
 <div id="live" class="sr-only" role="status" aria-live="polite"></div>
 
-<!-- TITLE / MISSION SELECT -->
-<main id="title" class="title-screen">
-  <img class="hero-art" src="assets/brand/illustrations/orbital-hero-overlay.svg" alt="" width="1920" height="1080" aria-hidden="true">
-  <div class="title-inner">
-    <div class="eyebrow mono-caps">Incoming transmission</div>
-    <h1 class="logo"><img src="assets/brand/logo/ship-happens-lockup-light.svg" alt="Ship Happens" width="780" height="265"></h1>
-    <p class="tagline">The first release you'll have to survive</p>
-    <pre id="transmission" class="transmission caret"></pre>
-    <div id="missions" class="mission-grid" aria-label="Missions"></div>
-    <p class="fine">Every flag you see is a real <b>self-hosted Flagsmith</b> flag. Every change you approve is a real Admin&nbsp;API call. The ship only recovers if Flagsmith itself says every crew member is healthy.</p>
-    <nav class="title-links" aria-label="More">
-      <a href="experiment.html">Experiment results</a>
-      <a href="http://localhost:8000" target="_blank" rel="noopener noreferrer">Flagsmith dashboard ↗</a>
-      <a href="https://github.com/Akshtale/Ship-Happens" target="_blank" rel="noopener noreferrer">Source ↗</a>
-    </nav>
+<div id="app" class="app" data-view="home" data-rail="collapsed" data-left="open" data-right="open">
+
+<!-- SIDE RAIL -->
+<nav class="rail glass" aria-label="Application">
+  <div class="rail-brand"><img src="assets/brand/logo/ship-happens-symbol-light.svg" alt="Ship Happens" width="196" height="132"><span aria-hidden="true">Ship Happens</span></div>
+  <button type="button" class="rail-item" id="btnMenu" title="Overview"><span data-icon="overview"></span><span class="rail-label">Overview</span></button>
+  <button type="button" class="rail-item game-only" data-panel="left" title="Flagsmith console ( [ )"><span data-icon="flag"></span><span class="rail-label">Console</span></button>
+  <button type="button" class="rail-item game-only" data-panel="right" title="Inspector and log ( ] )"><span data-icon="inspect"></span><span class="rail-label">Inspector</span></button>
+  <div class="rail-sep"></div>
+  <a class="rail-item" href="experiment.html" title="Experiment results"><span data-icon="flask"></span><span class="rail-label">Experiment</span></a>
+  <a class="rail-item" href="http://localhost:8000" target="_blank" rel="noopener noreferrer" title="Flagsmith dashboard (new tab)"><span data-icon="server"></span><span class="rail-label">Flagsmith</span></a>
+  <a class="rail-item" href="https://github.com/Akshtale/Ship-Happens" target="_blank" rel="noopener noreferrer" title="Source code (new tab)"><span data-icon="code"></span><span class="rail-label">Source code</span></a>
+  <div class="rail-space"></div>
+  <button type="button" class="rail-item game-only" id="btnGuide" aria-pressed="true" title="Next-step guide"><span data-icon="compass"></span><span class="rail-label" id="guideLabel">Guide on</span></button>
+  <button type="button" class="rail-item" id="btnSound" title="Sound"><span data-icon="soundOn" id="soundIcon"></span><span class="rail-label" id="soundLabel">Sound on</span></button>
+  <button type="button" class="rail-item" id="btnHelp" aria-haspopup="dialog" title="Help"><span data-icon="help"></span><span class="rail-label">Help</span></button>
+  <button type="button" class="rail-item" id="btnRail" aria-expanded="false" title="Expand sidebar"><span data-icon="rail"></span><span class="rail-label">Collapse</span></button>
+</nav>
+
+<div class="main" id="main" tabindex="-1">
+
+<!-- HEADER -->
+<header class="header glass">
+  <button type="button" class="icon-btn game-only" data-panel="left" aria-label="Show or hide the console"><span data-icon="panelLeft"></span></button>
+  <div class="crumbs">
+    <h1 id="pageTitle">Overview</h1>
+    <small id="missionName">Feature-flag incident response on self-hosted Flagsmith</small>
   </div>
+  <div class="hud game-only">
+    <div class="readout"><label for="timer">Time left</label><output id="timer">05:00</output></div>
+    <div class="readout"><label for="affected">Affected</label><output id="affected">0/0</output></div>
+    <div class="readout"><label for="status">Status</label><output id="status">Ready</output></div>
+  </div>
+  <button class="btn small primary game-only" id="btnAgent" type="button" aria-haspopup="dialog"><span data-icon="spark"></span><span class="btn-label">Ask the agent</span></button>
+  <button class="btn small game-only" id="btnHint" type="button"><span data-icon="bulb"></span><span id="hintLabel">Hint</span></button>
+  <button class="btn small ghost game-only" id="btnReset" type="button" aria-label="Reset mission"><span data-icon="reset"></span><span class="btn-label">Reset</span></button>
+  <button class="btn small primary home-only" id="btnStart" type="button"><span data-icon="play"></span>Start walkthrough</button>
+  <div class="theme-toggle" role="group" aria-label="Colour theme"></div>
+  <button type="button" class="icon-btn game-only" data-panel="right" aria-label="Show or hide the inspector"><span data-icon="panelRight"></span></button>
+</header>
+
+<!-- OVERVIEW -->
+<main id="title" class="home">
+  <section class="hero glass">
+    <h2 class="home-lead">A release broke things for some users. Fix it for them without rolling back everyone.</h2>
+    <div id="titleShip" class="home-ship"></div>
+    <div class="hero-foot">
+      <p>Rehearse real release incidents on a self-hosted <b>Flagsmith</b>: find the affected group, switch the feature off <b>only for them</b>, with no redeploy, and prove it worked.</p>
+      <button type="button" class="btn big primary" id="btnStartHero"><span data-icon="play"></span>Start walkthrough</button>
+    </div>
+  </section>
+
+  <section class="home-missions glass" aria-labelledby="missionsTitle">
+    <h2 id="missionsTitle" class="home-heading"><span data-icon="pulse"></span>Incident scenarios</h2>
+    <div class="mission-scroll">
+      <div id="missions" class="mission-grid"></div>
+      <details id="extra" class="extra" hidden>
+        <summary id="extraSummary">Generated incidents</summary>
+        <div id="generated" class="mission-grid"></div>
+      </details>
+    </div>
+    <p class="fine home-note">Real flags, segments and API calls on a self-hosted <b>Flagsmith</b>. An incident closes only when Flagsmith's own evaluations show everyone healthy.</p>
+  </section>
+
+  <ol class="how glass" aria-label="How Flagsmith resolves an incident">
+    <li><span data-icon="inspect"></span><b>1. Diagnose</b><em>Identity evaluation</em>See what each user actually gets, from their traits, and why.</li>
+    <li><span data-icon="segments"></span><b>2. Target</b><em>Segments</em>Name the affected cohort with a rule instead of a list of users.</li>
+    <li><span data-icon="shield"></span><b>3. Mitigate</b><em>Segment override</em>Turn the flag off for that segment only, then verify and keep a rollback.</li>
+  </ol>
 </main>
 
-<!-- GAME -->
+<!-- CONTROL ROOM -->
 <div id="game" hidden data-tab="ship">
-  <header class="topbar">
-    <div class="brand"><img src="assets/brand/logo/ship-happens-symbol-light.svg" alt="" width="196" height="132"><div><span class="brand-name">Ship Happens</span><small id="missionName"></small></div></div>
-    <div class="hud">
-      <div class="readout"><label for="timer">Time</label><output id="timer">05:00</output></div>
-      <div class="readout"><label for="affected">Affected</label><output id="affected">0/0</output></div>
-      <div class="readout"><label for="status">Status</label><output id="status">READY</output></div>
-      <button class="btn small" id="btnHint" type="button">Hint</button>
-      <button class="btn small ghost" id="btnSound" type="button" aria-pressed="true">Sound on</button>
-      <button class="btn small ghost" id="btnHelp" type="button" aria-haspopup="dialog">?</button>
-      <button class="btn small ghost" id="btnReset" type="button">Reset</button>
-      <button class="btn small ghost" id="btnMenu" type="button">Missions</button>
-    </div>
-  </header>
-  <div class="objective"><b>Objective</b><span id="objective"></span></div>
+  <section id="guide" class="guide glass" aria-label="Next step" hidden></section>
 
   <div class="layout">
-    <section class="panel col-ship" id="panel-ship" role="tabpanel" aria-labelledby="tab-ship">
-      <h2 class="panel-title" id="h-ship"><img class="ico" src="assets/brand/ui/reactor-light.svg" alt="" width="20" height="20"><span data-lbl="systems">Vessel systems</span></h2>
-      <div id="vessel" class="vessel" data-layout="schematic">
-        <div id="ship"></div>
-        <div id="systems" class="systems"></div>
-      </div>
-      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/crew-light.svg" alt="" width="20" height="20"><span data-lbl="crew">Crew</span> <small>select to inspect</small></h3>
-      <div id="crew" class="crew"></div>
-    </section>
-
-    <section class="panel col-console" id="panel-console" role="tabpanel" aria-labelledby="tab-console">
-      <h2 class="panel-title" id="h-console"><img class="ico" src="assets/brand/ui/flag-target-light.svg" alt="" width="20" height="20">Flagsmith console <small>live · <b id="envName"></b></small></h2>
+    <section class="panel glass col-console" id="panel-console" role="tabpanel" aria-labelledby="tab-console">
+      <h2 class="panel-title" id="h-console"><span data-icon="flag"></span>Feature flags <small><b id="envName" title="Flagsmith environment"></b></small><button type="button" class="icon-btn" data-panel="left" aria-label="Collapse console"><span data-icon="close"></span></button></h2>
       <div id="features"></div>
-      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/blast-radius-light.svg" alt="" width="20" height="20">Segments</h3>
+      <h3 class="sub-title panel-title"><span data-icon="segments"></span>Segments</h3>
       <div id="segments"></div>
     </section>
 
-    <section class="panel col-inspect" id="panel-inspect" role="tabpanel" aria-labelledby="tab-inspect">
-      <h2 class="panel-title" id="h-inspect"><img class="ico" src="assets/brand/ui/preview-light.svg" alt="" width="20" height="20"><span data-lbl="inspector">Crew inspector</span></h2>
-      <div id="inspector" class="inspector-empty">Select a crew member to see the traits Flagsmith received and exactly how each flag was evaluated for them.</div>
-      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/report-light.svg" alt="" width="20" height="20"><span data-lbl="log">Captain's log</span> <small>audited</small></h3>
-      <div id="log" class="log" role="log"></div>
+    <section class="col-ship" id="panel-ship" role="tabpanel" aria-labelledby="tab-ship">
+      <h2 class="stage-title" id="h-ship"><span data-lbl="systems">Vessel systems</span></h2>
+      <div id="vessel" class="vessel" data-layout="schematic">
+        <div id="ship"></div>
+      </div>
+      <div class="dock glass">
+        <div id="systems" class="systems"></div>
+        <h3 class="panel-title crew-head"><span data-icon="users"></span><span data-lbl="crew">Crew</span> <small>select to inspect</small></h3>
+        <div id="crew" class="crew"></div>
+      </div>
+    </section>
+
+    <section class="panel glass col-inspect" id="panel-inspect" role="tabpanel" aria-labelledby="tab-inspect">
+      <div class="panel-head">
+        <div class="segmented" role="tablist" aria-label="Details">
+          <button type="button" role="tab" id="seg-inspect" data-view="inspect" aria-controls="view-inspect" aria-selected="true">Inspect</button>
+          <button type="button" role="tab" id="seg-flagsmith" data-view="flagsmith" aria-controls="view-flagsmith" aria-selected="false" tabindex="-1">Flagsmith</button>
+          <button type="button" role="tab" id="seg-log" data-view="log" aria-controls="view-log" aria-selected="false" tabindex="-1">Log</button>
+        </div>
+        <button type="button" class="icon-btn" data-panel="right" aria-label="Collapse details"><span data-icon="close"></span></button>
+      </div>
+      <div id="view-inspect" role="tabpanel" aria-labelledby="seg-inspect">
+        <h2 class="sr-only" id="h-inspect"><span data-lbl="inspector">Crew inspector</span></h2>
+        <div id="compare"></div>
+        <div id="inspector" class="inspector-empty">Select a crew member to see the traits Flagsmith received and how each flag was evaluated for them.</div>
+      </div>
+      <div id="view-flagsmith" role="tabpanel" aria-labelledby="seg-flagsmith" hidden>
+        <h2 class="sr-only">Flagsmith at work</h2>
+        <p class="fine">What Flagsmith has done in this incident, with the real API calls.</p>
+        <div id="fsWork" class="fs-work"></div>
+      </div>
+      <div id="view-log" role="tabpanel" aria-labelledby="seg-log" hidden>
+        <h2 class="sr-only"><span data-lbl="log">Incident log</span></h2>
+        <p class="fine">Every change is recorded with who approved it.</p>
+        <div id="log" class="log" role="log"></div>
+      </div>
     </section>
   </div>
 
-  <div id="coach" class="coach" hidden></div>
+  <div id="loading" class="loading" role="status" hidden><div class="spinner" aria-hidden="true"></div><p>Setting up the incident in Flagsmith…</p></div>
 
-  <nav class="tabbar" role="tablist" aria-label="Panels">
+  <nav class="tabbar glass" role="tablist" aria-label="Panels">
     <button role="tab" id="tab-ship" aria-controls="panel-ship" data-tab="ship" aria-selected="true" tabindex="0">Ship</button>
     <button role="tab" id="tab-console" aria-controls="panel-console" data-tab="console" aria-selected="false" tabindex="-1">Console</button>
     <button role="tab" id="tab-inspect" aria-controls="panel-inspect" data-tab="inspect" aria-selected="false" tabindex="-1">Inspect</button>
   </nav>
 </div>
+
+</div>
+</div>
+
+<dialog id="dlgBrief" aria-labelledby="brTitle">
+  <div class="dialog-body wide">
+    <div class="dialog-kicker mono-caps">Incident brief, <span id="brShip"></span></div>
+    <h2 id="brTitle"></h2>
+    <div id="brStory" class="brief-story"></div>
+    <dl id="brReal" class="brief-real"></dl>
+    <h3 class="brief-sub">Flagsmith capabilities you will use</h3>
+    <ul class="brief-caps"><li>Identity evaluation with traits</li><li>Segments</li><li>Segment overrides</li><li>Re-evaluation to verify</li></ul>
+    <h3 class="brief-sub">What a good response looks like</h3>
+    <ul id="brGoals" class="brief-goals"></ul>
+    <p class="fine" id="brClock"></p>
+    <div class="dialog-actions">
+      <button class="btn ghost" id="brBack" type="button">Back</button>
+      <button class="btn primary big" id="brGo" type="button">Open the control room</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlgAgent" aria-labelledby="agTitle">
+  <div class="dialog-body wide">
+    <div class="dialog-kicker mono-caps">Flagsmith incident agent</div>
+    <h2 id="agTitle">Investigating…</h2>
+    <p class="fine">It reads from Flagsmith and proposes. It cannot change anything: you approve each change.</p>
+    <ol id="agSteps" class="agent-steps" aria-live="polite"></ol>
+    <div id="agResult"></div>
+    <div class="dialog-actions">
+      <button class="btn ghost" id="agClose" type="button">Close</button>
+      <button class="btn primary" id="agReview" type="button" hidden>Review this change</button>
+    </div>
+  </div>
+</dialog>
 
 <dialog id="dlgApprove" aria-labelledby="apTitle">
   <div class="dialog-body">
@@ -95,9 +189,10 @@
     <h2 id="apTitle"></h2>
     <pre id="apDiff" class="block"></pre>
     <div id="apImpact"></div>
+    <div id="apFlagsmith" class="fs-cmd"></div>
     <p class="fine" id="apNote"></p>
     <div class="dialog-actions">
-      <button class="btn ghost" id="apNo" type="button">Abort</button>
+      <button class="btn ghost" id="apNo" type="button">Cancel</button>
       <button class="btn primary" id="apYes" type="button">Approve &amp; apply</button>
     </div>
   </div>
@@ -105,27 +200,26 @@
 
 <dialog id="dlgDebrief" aria-labelledby="dbTitle">
   <div class="dialog-body wide debrief">
-    <div class="debrief-head">
-      <img class="patch" src="assets/brand/marks/mission-patch-sh01.svg" alt="" width="360" height="420">
-      <div id="dbGrade" class="grade" aria-hidden="true">S</div>
-    </div>
+    <div class="dialog-kicker mono-caps">Incident report</div>
+    <p id="dbGrade" class="outcome">Targeted mitigation</p>
     <h2 id="dbTitle"></h2>
     <p id="dbText"></p>
+    <div id="dbLesson" class="lesson"></div>
     <div id="dbStats" class="stats"></div>
     <p class="fine verify-line" id="dbVerify"></p>
-    <img class="stripes" src="assets/brand/marks/flight-stripes.svg" alt="" width="128" height="40" aria-hidden="true">
     <div class="dialog-actions">
       <button class="btn ghost" id="dbPost" type="button">Postmortem</button>
-      <button class="btn ghost" id="dbRec" type="button">Flight recorder</button>
+      <button class="btn ghost" id="dbRec" type="button">Export evidence (JSON)</button>
       <button class="btn ghost" id="dbClose" type="button">Review console</button>
-      <button class="btn primary" id="dbAgain" type="button">Play again</button>
+      <button class="btn" id="dbAgain" type="button">Run again, new cause</button>
+      <button class="btn primary" id="dbNext" type="button">Next scenario</button>
     </div>
   </div>
 </dialog>
 
 <dialog id="dlgPost" aria-labelledby="pmTitle">
   <div class="dialog-body wide">
-    <div class="dialog-kicker mono-caps"><img src="assets/brand/ui/report-light.svg" alt="" width="18" height="18">Generated from the audit log</div>
+    <div class="dialog-kicker mono-caps"><img src="assets/brand/ui/report-light.svg" alt="" width="18" height="18">Generated from this app's audit log</div>
     <h2 id="pmTitle">Postmortem</h2>
     <pre id="pmBody" class="block"></pre>
     <div class="dialog-actions">
@@ -137,15 +231,17 @@
 
 <dialog id="dlgHelp" aria-labelledby="helpTitle">
   <div class="dialog-body">
-    <h2 id="helpTitle">How to survive</h2>
-    <p>A release shipped. It works for most people and fails for a specific group. Find <b>what the failing crew have in common</b>, then fix it with the <b>smallest blast radius</b>.</p>
+    <h2 id="helpTitle">How to work an incident</h2>
+    <p>A release works for most users and fails for one group. Find <b>what the affected users share</b>, then mitigate with the <b>smallest blast radius</b> and verify it.</p>
     <dl class="keys">
-      <dt><kbd>H</kbd></dt><dd>Reveal a hint (costs points)</dd>
+      <dt><kbd>A</kbd></dt><dd>Ask the incident agent</dd>
+      <dt><kbd>H</kbd></dt><dd>Show a hint</dd>
+      <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Show or hide the side panels</dd>
       <dt><kbd>M</kbd></dt><dd>Toggle sound</dd>
       <dt><kbd>?</kbd></dt><dd>This help</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close a dialog</dd>
     </dl>
-    <p class="fine">Grade S: a segment override that keeps the feature on for everyone who can use it. Grade B: a global rollback. Nothing is applied without your approval.</p>
+    <p class="fine">Best outcome: a segment override that keeps the feature on for everyone it does not harm. A global rollback also ends the incident, but takes the feature from unaffected users. Nothing is applied without your approval.</p>
     <div class="dialog-actions"><button class="btn primary" id="helpClose" type="button">Got it</button></div>
   </div>
 </dialog>

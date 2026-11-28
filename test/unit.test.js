@@ -132,3 +132,30 @@ test('a failed segment override leaves no half-made override behind and reports 
   await assert.rejects(e.apply(id, { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false }), /Nothing was applied/);
   assert.ok(calls.includes('DELETE /features/feature-segments/77/'), 'the orphan feature-segment was removed');
 });
+
+test('root-cause choice: reproducible by default, "random" never repeats the last cause, "same" replays it', () => {
+  const { pickVariant } = require('../server/engine');
+  const m = { variants: [{ id: 'b' }, { id: 'c' }] };
+  assert.equal(pickVariant(m, undefined, 'c'), 'base');
+  assert.equal(pickVariant(m, 'same', 'c'), 'c');
+  assert.equal(pickVariant(m, 'same', undefined), 'base');
+  for (const previous of ['base', 'b', 'c']) for (const r of [0, 0.5, 0.999]) assert.notEqual(pickVariant(m, 'random', previous, () => r), previous);
+  assert.equal(pickVariant({}, 'random', 'base'), 'base');
+  assert.throws(() => pickVariant(m, 'nope'), /Unknown variant/);
+});
+
+test('incident agent: proposes only when one segment isolates the affected users and an error matches a live flag', () => {
+  const { diagnose } = require('../server/agent');
+  const on = { checkout: { enabled: true }, banner: { enabled: true } };
+  const identities = [
+    { id: 'a', traits: { app: 4 }, flags: on, failing: true, symptom: 'Payment declined at checkout.' },
+    { id: 'b', traits: { app: 5 }, flags: on, failing: false, symptom: '' },
+  ];
+  const flags = [{ name: 'checkout', description: 'New payment checkout.' }, { name: 'banner', description: 'Seasonal banner.' }];
+  const segments = [{ name: 'old', conditions: [{ property: 'app', operator: 'LESS_THAN', value: '5' }] }];
+  assert.deepEqual(diagnose({ identities, flags, segments }).proposal, { type: 'segment_override', feature: 'checkout', segment: 'old', enabled: false });
+  assert.equal(diagnose({ identities, flags, segments: [{ name: 'all', conditions: [{ property: 'app', operator: 'GREATER_THAN', value: '0' }] }] }).proposal, null, 'a segment that also hits healthy users is refused');
+  assert.equal(diagnose({ identities: identities.map((i) => ({ ...i, symptom: i.failing ? 'Zzz.' : '' })), flags, segments }).proposal, null, 'an unexplained error is not guessed at');
+  assert.equal(diagnose({ identities, flags, segments, exclude: ['checkout'] }).proposal, null, 'a suspect that failed is not proposed again');
+  assert.equal(diagnose({ identities: identities.map((i) => ({ ...i, failing: false })), flags, segments }).proposal, null);
+});

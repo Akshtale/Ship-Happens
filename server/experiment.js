@@ -6,10 +6,10 @@
 
 const MISSION = 'oxygen-crisis';
 const FEATURE = 'briefing_style';
-const VARIANT = 'coach';      // guided overlay with step-by-step prompts
-const CONTROL = 'control';    // no overlay
+const VARIANT = 'coach';      // next-step guide + the relevant panel spotlighted + why each step matters
+const CONTROL = 'control';    // the plain next-step guide
 const EVENTS = ['diagnosed', 'resolved'];
-const HYPOTHESIS = 'Players shown the step-by-step coach overlay are more likely to diagnose the failing crew (inspect an affected crew member) than players with no overlay.';
+const HYPOTHESIS = 'Players whose next-step guide also spotlights the relevant panel and explains why are more likely to diagnose the failing crew (inspect an affected crew member) than players with the plain guide.';
 
 class Experiment {
   constructor(engine) {
@@ -41,7 +41,7 @@ class Experiment {
     if (!feature) {
       feature = await A('POST', `/projects/${projectId}/features/`, {
         name: FEATURE, type: 'MULTIVARIATE', initial_value: CONTROL, default_enabled: true,
-        description: 'Experiment: does the coach overlay help players diagnose faster?',
+        description: 'Experiment: do spotlights and explanations in the next-step guide help players diagnose?',
         // `key` is the stable variant id Flagsmith matches $flag_exposure values against (without it the UI shows "Variant_1" with no data)
         multivariate_options: [{ type: 'unicode', string_value: VARIANT, key: VARIANT, default_percentage_allocation: 50 }],
       });
@@ -81,7 +81,7 @@ class Experiment {
     let exp = (Array.isArray(exps) ? exps : exps.results || []).find((e) => (e.feature && typeof e.feature === 'object' ? e.feature.id : e.feature) === this.featureId && e.status !== 'completed');
     if (!exp) {
       exp = await A('POST', `/environments/${envKey}/experiments/`, {
-        feature: this.featureId, name: 'Coach overlay vs no overlay', hypothesis: HYPOTHESIS,
+        feature: this.featureId, name: 'Guide with spotlight and reasons vs plain guide', hypothesis: HYPOTHESIS,
         metrics: metricIds.map((metric) => ({ metric, expected_direction: 'increase' })),
         // 100% of identities take part; a 50/50 split between control and the coach variant
         experiment_rollout: {

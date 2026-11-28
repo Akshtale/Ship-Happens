@@ -21,8 +21,8 @@ echo "== 2 compare identities"
 A=$(run $FS eval $FEATURE --identity $AFFECTED_ID --trait $AFFECTED_TRAIT --jq '{enabled,reason}')
 H=$(run $FS eval $FEATURE --identity $HEALTHY_ID  --trait $HEALTHY_TRAIT  --jq '{enabled,reason}')
 echo "== 3 find shared trait"
-run $FS segment list --jq '[.[]|{name,id}]' >/dev/null
-run $FS segment get $SEGMENT --jq '.rules.rules[].conditions' >/dev/null
+RULES=$(run $FS segment list --jq '[.[]|"\(.name) = \(.rules.type)[\([.rules.rules[]|"\(.type)(\([.conditions[]|"\(.property) \(.operator) \(.value)"]|join(", ")))"]|join(" "))]"]')
+echo "$RULES" | grep -q "$SEGMENT = " || { echo "segment $SEGMENT not found in the rules"; exit 1; }
 echo "== 4 PROPOSE (human approval point — in an agent run the agent stops here)"
 echo "flagsmith flag update $FEATURE --disable --segment $SEGMENT --yes   # rollback: flagsmith flag delete $FEATURE --segment $SEGMENT --yes"
 [ "${AUTO_APPROVE:-}" = "1" ] || { echo "Set AUTO_APPROVE=1 to simulate the human saying yes."; exit 0; }
@@ -32,6 +32,6 @@ A2=$(run $FS eval $FEATURE --identity $AFFECTED_ID --trait $AFFECTED_TRAIT --jq 
 H2=$(run $FS eval $FEATURE --identity $HEALTHY_ID  --trait $HEALTHY_TRAIT  --jq '{enabled,reason}')
 echo "$A2" | grep -q '"enabled":false' && echo "$A2" | grep -q "segment=$SEGMENT" || { echo "VERIFY FAILED (affected)"; exit 1; }
 echo "$H2" | grep -q '"enabled":true' || { echo "VERIFY FAILED (healthy collateral)"; exit 1; }
-GRADE=$(curl -s $BRIDGE/api/missions/$MISSION/state | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["status"],d["result"] and d["result"]["grade"])')
+GRADE=$(curl -s $BRIDGE/api/missions/$MISSION/state | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(j.status,j.result&&j.result.grade)})')
 CALLS=$(wc -l < "$STATS"); TOTAL=$(awk '{s+=$1} END{print s}' "$STATS")
 echo "CLI calls: $CALLS | CLI output chars: $TOTAL (~$((TOTAL/4)) tokens, proxy) | game verdict: $GRADE"

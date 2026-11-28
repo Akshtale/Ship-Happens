@@ -1,5 +1,6 @@
 import { $, api, esc, applyDynamic, toast } from './util.js';
 import { startStars } from './stars.js';
+import { startFx } from './fx.js';
 
 const pct = (x) => `${(x * 100).toFixed(1)}%`;
 const signed = (x) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(0)}%`;
@@ -12,7 +13,7 @@ function metricCard(m, names) {
   const row = (k) => `<div class="bar-row"><span class="mono-caps">${esc(k)}</span>
     <div class="bar-track"><i class="bar-fill v-${esc(k)}" data-w="${(rate(k) * 100).toFixed(1)}"></i></div>
     <span>${pct(rate(k))} <span class="dim">(${v[k] ? v[k].sum : 0}/${v[k] ? v[k].n : 0})</span></span></div>`;
-  return `<article class="panel xp-metric"><h3>${esc(name)}</h3>
+  return `<article class="panel glass xp-metric"><h3>${esc(name)}</h3>
     <div class="dim">share of exposed players with the event at least once</div>
     <div class="bars">${row('control')}${row('coach')}</div>
     ${inf
@@ -34,7 +35,7 @@ async function load(refresh = false) {
   $('#asof').textContent = res && res.as_of ? `Flagsmith computed this at ${new Date(res.as_of).toLocaleTimeString()}` : '';
   if (!payload) { $('#cards').innerHTML = '<div class="collect">No results computed yet. Run <code>node scripts/simulate-players.js</code>, then refresh.</div>'; return; }
   const exposed = ex ? ex.timeseries.points.reduce((a, p) => ({ control: a.control + (p.new_identities.control || 0), coach: a.coach + (p.new_identities.coach || 0) }), { control: 0, coach: 0 }) : null;
-  const head = exposed ? `<article class="panel xp-metric"><h3>Exposure</h3><div class="dim">identities Flagsmith assigned a variant</div>
+  const head = exposed ? `<article class="panel glass xp-metric"><h3>Exposure</h3><div class="dim">identities Flagsmith assigned a variant</div>
     <div class="xp-nums"><div><span class="mono-caps dim">Control</span><output>${exposed.control}</output></div><div><span class="mono-caps dim">Coach</span><output>${exposed.coach}</output></div>
     <div><span class="mono-caps dim">SRM p-value</span><output>${payload.srm_p_value == null ? '—' : payload.srm_p_value.toFixed(3)}</output></div></div></article>` : '';
   $('#cards').innerHTML = head + payload.metrics.map((m) => metricCard(m, names)).join('');
@@ -42,5 +43,6 @@ async function load(refresh = false) {
 }
 
 $('#refresh').onclick = () => load(true);
+startFx();
 startStars($('#stars'));
 load().catch((e) => toast(e.message, 'error'));

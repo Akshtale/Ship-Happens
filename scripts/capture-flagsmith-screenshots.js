@@ -28,7 +28,7 @@ const PASSWORD = process.env.ADMIN_PASSWORD || 'Str0ng-Passw0rd!';
   await p.goto(`${FS}/project/1/environment/${env}/experiments`); await p.waitForTimeout(3500);
   await p.screenshot({ path: path.join(OUT, '1-experiments-list.png') });
 
-  await p.click('text=Coach overlay vs no overlay'); await p.waitForTimeout(5000);
+  await p.click('text=Guide with spotlight and reasons vs plain guide'); await p.waitForTimeout(5000);
   await p.screenshot({ path: path.join(OUT, '2-experiment-results.png'), fullPage: true });
 
   await p.goto(`${FS}/project/1/environment/${env}/features`); await p.waitForTimeout(3500);

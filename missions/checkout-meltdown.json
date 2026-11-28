@@ -1,48 +1,262 @@
 {
   "id": "checkout-meltdown",
+  "order": 2,
   "title": "The Checkout Meltdown",
   "ship": "SHOPLY.COM",
   "scene": "commerce",
   "difficulty": 1,
   "timeLimitSec": 300,
   "briefing": [
-    "Black Friday. checkout_v3 shipped an hour ago.",
-    "Customers on older mobile app versions cannot pay. Everyone else loves it.",
-    "Same engine, no spaceship: this mission proves the scenario format is reusable."
+    "Peak traffic. Several changes shipped behind feature flags today.",
+    "Support tickets are rising from some customers. Others are completely fine.",
+    "Find which flag and which group, then mitigate with the smallest blast radius. Do not assume it is the same cause as last time."
   ],
   "systems": [
-    { "id": "payments", "label": "PAYMENTS" },
-    { "id": "search", "label": "SEARCH" },
-    { "id": "cart", "label": "CART" },
-    { "id": "email", "label": "EMAIL" }
+    {
+      "id": "payments",
+      "label": "PAYMENTS"
+    },
+    {
+      "id": "search",
+      "label": "SEARCH"
+    },
+    {
+      "id": "cart",
+      "label": "CART"
+    },
+    {
+      "id": "email",
+      "label": "EMAIL"
+    }
   ],
   "features": [
-    { "name": "checkout_v3", "enabled": true, "value": "{\"flow\":\"one-tap\"}", "description": "One-tap checkout. Requires app >= 4.2 payment SDK." },
-    { "name": "search_ranker_v2", "enabled": true, "value": "", "description": "New ranking model. Fine." },
-    { "name": "promo_banner", "enabled": true, "value": "", "description": "Black Friday banner." }
+    {
+      "name": "checkout_v3",
+      "enabled": true,
+      "value": "{\"flow\":\"one-tap\"}",
+      "description": "One-tap checkout. The payment SDK it needs ships in app 4.2 and newer."
+    },
+    {
+      "name": "search_ranker_v2",
+      "enabled": true,
+      "value": "",
+      "description": "New search ranking model, trained per market."
+    },
+    {
+      "name": "promo_banner",
+      "enabled": true,
+      "value": "",
+      "description": "Full-width promotion banner shown above the cart."
+    }
   ],
   "segments": [
-    { "name": "old-app", "description": "Mobile app older than 4.2", "conditions": [ { "property": "app_version", "operator": "LESS_THAN", "value": "4.2" } ] },
-    { "name": "eu-customers", "description": "Customers in the EU", "conditions": [ { "property": "region", "operator": "EQUAL", "value": "eu" } ] }
+    {
+      "name": "old-app",
+      "description": "Mobile app older than 4.2",
+      "conditions": [
+        {
+          "property": "app_version",
+          "operator": "LESS_THAN",
+          "value": "4.2"
+        }
+      ]
+    },
+    {
+      "name": "eu-customers",
+      "description": "Customers in the EU",
+      "conditions": [
+        {
+          "property": "region",
+          "operator": "EQUAL",
+          "value": "eu"
+        }
+      ]
+    },
+    {
+      "name": "apac-customers",
+      "description": "Customers in Asia-Pacific",
+      "conditions": [
+        {
+          "property": "region",
+          "operator": "EQUAL",
+          "value": "apac"
+        }
+      ]
+    }
   ],
   "population": [
-    { "id": "cust_01", "label": "Alice (iOS 4.5)",   "traits": { "app_version": 4.5, "region": "us" } },
-    { "id": "cust_02", "label": "Bob (Android 4.0)", "traits": { "app_version": 4.0, "region": "eu" } },
-    { "id": "cust_03", "label": "Chen (iOS 4.2)",    "traits": { "app_version": 4.2, "region": "apac" } },
-    { "id": "cust_04", "label": "Dana (Android 3.9)","traits": { "app_version": 3.9, "region": "us" } },
-    { "id": "cust_05", "label": "Eli (iOS 4.6)",     "traits": { "app_version": 4.6, "region": "eu" } },
-    { "id": "cust_06", "label": "Fatima (Android 4.1)","traits": { "app_version": 4.1, "region": "apac" } }
+    {
+      "id": "cust_01",
+      "label": "Alice (iOS 4.5)",
+      "traits": {
+        "app_version": 4.5,
+        "region": "us"
+      }
+    },
+    {
+      "id": "cust_02",
+      "label": "Bob (Android 4.0)",
+      "traits": {
+        "app_version": 4,
+        "region": "eu"
+      }
+    },
+    {
+      "id": "cust_03",
+      "label": "Chen (iOS 4.2)",
+      "traits": {
+        "app_version": 4.2,
+        "region": "apac"
+      }
+    },
+    {
+      "id": "cust_04",
+      "label": "Dana (Android 3.9)",
+      "traits": {
+        "app_version": 3.9,
+        "region": "us"
+      }
+    },
+    {
+      "id": "cust_05",
+      "label": "Eli (iOS 4.6)",
+      "traits": {
+        "app_version": 4.6,
+        "region": "eu"
+      }
+    },
+    {
+      "id": "cust_06",
+      "label": "Fatima (Android 4.1)",
+      "traits": {
+        "app_version": 4.1,
+        "region": "apac"
+      }
+    }
   ],
   "failures": [
-    { "id": "payment-sdk", "system": "payments", "feature": "checkout_v3", "whenEnabled": true,
-      "identity": { "trait": "app_version", "op": "lt", "value": 4.2 },
-      "effect": "Payment SDK too old for one-tap flow. Payment declined." }
+    {
+      "id": "payment-sdk",
+      "system": "payments",
+      "feature": "checkout_v3",
+      "whenEnabled": true,
+      "identity": {
+        "trait": "app_version",
+        "op": "lt",
+        "value": 4.2
+      },
+      "effect": "Payment SDK too old for one-tap flow. Payment declined."
+    }
   ],
-  "benefits": [ { "feature": "checkout_v3", "label": "one-tap checkout kept for modern apps" } ],
-  "solution": { "segment": "old-app", "feature": "checkout_v3", "enabled": false },
+  "benefits": [
+    {
+      "feature": "checkout_v3",
+      "label": "one-tap checkout kept for modern apps"
+    }
+  ],
+  "solution": {
+    "segment": "old-app",
+    "feature": "checkout_v3",
+    "enabled": false
+  },
   "debrief": {
     "S": "Surgical. Modern apps keep one-tap; old apps fall back to classic checkout.",
     "B": "Payments restored, but everyone lost the new checkout. A segment override would have been surgical.",
     "F": "Customers are still failing to pay. Find what they have in common."
-  }
+  },
+  "realWorld": {
+    "equivalent": "A mobile and web storefront where one app version, region or market breaks after a release.",
+    "impact": "Lost orders from one cohort during peak traffic. A full rollback would also remove the new experience from customers who are buying fine."
+  },
+  "takeaway": "Mobile users upgrade slowly. Gate features on the app version, and turn them off for old builds without forcing a store release.",
+  "variants": [
+    {
+      "id": "eu-consent",
+      "describe": {
+        "checkout_v3": "One-tap checkout. The payment SDK it needs ships in app 4.2 and newer.",
+        "search_ranker_v2": "New search ranking model, trained per market.",
+        "promo_banner": "Full-width promotion banner shown above the cart."
+      },
+      "failures": [
+        {
+          "id": "consent-overlap",
+          "system": "cart",
+          "feature": "promo_banner",
+          "whenEnabled": true,
+          "identity": {
+            "trait": "region",
+            "op": "eq",
+            "value": "eu"
+          },
+          "effect": "The banner covers the consent dialog in the EU. The cart cannot continue."
+        }
+      ],
+      "benefits": [
+        {
+          "feature": "promo_banner",
+          "label": "banner kept outside the EU"
+        }
+      ],
+      "solution": {
+        "segment": "eu-customers",
+        "feature": "promo_banner",
+        "enabled": false
+      },
+      "takeaway": "Regional rules break global UI changes. A region segment switches the change off only where it conflicts.",
+      "hints": [
+        "Open someone who is failing and someone who is healthy. Compare their traits one by one.",
+        "Read each segment rule. Which one matches every failing identity and none of the healthy ones?",
+        "Create a segment override: promo_banner off for \"eu-customers\". No global rollback needed."
+      ],
+      "debrief": {
+        "S": "Targeted mitigation. Only \"eu-customers\" lost promo_banner; everyone else kept it.",
+        "B": "The incident is over, but people who were unaffected lost a working feature. A segment override would have kept it for them.",
+        "F": "Some identities are still failing. Look for the trait they all share."
+      }
+    },
+    {
+      "id": "apac-search",
+      "describe": {
+        "checkout_v3": "One-tap checkout. The payment SDK it needs ships in app 4.2 and newer.",
+        "search_ranker_v2": "New search ranking model, trained per market.",
+        "promo_banner": "Full-width promotion banner shown above the cart."
+      },
+      "failures": [
+        {
+          "id": "ranker-market",
+          "system": "search",
+          "feature": "search_ranker_v2",
+          "whenEnabled": true,
+          "identity": {
+            "trait": "region",
+            "op": "eq",
+            "value": "apac"
+          },
+          "effect": "The ranking model has no data for this market. Search returns nothing."
+        }
+      ],
+      "benefits": [
+        {
+          "feature": "search_ranker_v2",
+          "label": "new ranking kept in supported markets"
+        }
+      ],
+      "solution": {
+        "segment": "apac-customers",
+        "feature": "search_ranker_v2",
+        "enabled": false
+      },
+      "takeaway": "Models and data pipelines often lag for some markets. Keep the old behaviour there with an override until the data catches up.",
+      "hints": [
+        "Open someone who is failing and someone who is healthy. Compare their traits one by one.",
+        "Read each segment rule. Which one matches every failing identity and none of the healthy ones?",
+        "Create a segment override: search_ranker_v2 off for \"apac-customers\". No global rollback needed."
+      ],
+      "debrief": {
+        "S": "Targeted mitigation. Only \"apac-customers\" lost search_ranker_v2; everyone else kept it.",
+        "B": "The incident is over, but people who were unaffected lost a working feature. A segment override would have kept it for them.",
+        "F": "Some identities are still failing. Look for the trait they all share."
+      }
+    }
+  ]
 }
