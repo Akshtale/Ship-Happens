@@ -285,3 +285,22 @@ test('removing an override that does not exist is refused and is not logged or s
   assert.equal(s.log.filter((l) => l.kind === 'change').length, 0, 'no phantom change in the audit log');
   assert.equal(s.affected, 5);
 });
+
+test('grading penalises damage to unrelated flags, not just the mission benefit', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset'); await api('POST', '/missions/oxygen-crisis/start', {});
+  const act = async (b) => { const p = (await api('POST', '/missions/oxygen-crisis/proposals', b)).body; return api('POST', '/missions/oxygen-crisis/actions', { proposalId: p.proposalId }); };
+  assert.equal((await act({ type: 'set_flag', feature: 'reactor_autotune', enabled: false })).status, 200); // unrelated, needlessly destructive
+  const r = await act({ type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false });
+  assert.equal(r.body.state.status, 'resolved');
+  assert.equal(r.body.state.result.collateral, 0, 'the oxygen upgrade itself is preserved');
+  assert.ok(r.body.state.result.unrelated > 0);
+  assert.equal(r.body.state.result.grade, 'B', 'S requires leaving unrelated flags alone');
+  await api('POST', '/missions/oxygen-crisis/reset');
+});
+
+test('the checkout mission declares a commerce scene; reset restores the surgical-fix path afterwards', async () => {
+  await api('POST', '/missions/checkout-meltdown/reset');
+  const s = (await api('POST', '/missions/checkout-meltdown/start', {})).body;
+  assert.equal(s.mission.scene, 'commerce');
+  assert.equal((await api('POST', '/missions/oxygen-crisis/start', {})).body.mission.scene, 'space');
+});

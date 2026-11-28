@@ -40,7 +40,7 @@ export function renderCrew(el, crew, selectedId) {
 
 export function renderInspector(el, crew, selectedId) {
   const c = crew.find((x) => x.id === selectedId);
-  if (!c) { el.className = 'inspector-empty'; return; }
+  if (!c) { el.className = 'inspector-empty'; setHtml(el, 'Select a crew member to see the traits Flagsmith received and exactly how each flag was evaluated for them.'); return; }
   el.className = '';
   setHtml(el, `<div><b>${esc(c.label)}</b> <span class="dim">(${esc(c.id)})</span></div>
     <dl class="kv">${Object.entries(c.traits).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>

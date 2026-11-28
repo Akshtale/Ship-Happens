@@ -15,6 +15,7 @@ async function http(method, path, { body, headers = {}, ok404 = false, retry = m
         method,
         headers: { 'Content-Type': 'application/json', ...headers },
         body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+        signal: AbortSignal.timeout(20000),
       });
       break;
     } catch (e) { // keep-alive sockets get reset by the Flagsmith container now and then

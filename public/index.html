@@ -56,12 +56,12 @@
 
   <div class="layout">
     <section class="panel col-ship" aria-labelledby="h-ship">
-      <h2 class="panel-title" id="h-ship"><img class="ico" src="assets/brand/ui/reactor-light.svg" alt="" width="20" height="20">Vessel systems</h2>
+      <h2 class="panel-title" id="h-ship"><img class="ico" src="assets/brand/ui/reactor-light.svg" alt="" width="20" height="20"><span data-lbl="systems">Vessel systems</span></h2>
       <div id="vessel" class="vessel" data-layout="schematic">
         <div id="ship"></div>
         <div id="systems" class="systems"></div>
       </div>
-      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/crew-light.svg" alt="" width="20" height="20">Crew <small>select to inspect</small></h3>
+      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/crew-light.svg" alt="" width="20" height="20"><span data-lbl="crew">Crew</span> <small>select to inspect</small></h3>
       <div id="crew" class="crew"></div>
     </section>
 
@@ -73,9 +73,9 @@
     </section>
 
     <section class="panel col-inspect" aria-labelledby="h-inspect">
-      <h2 class="panel-title" id="h-inspect"><img class="ico" src="assets/brand/ui/preview-light.svg" alt="" width="20" height="20">Crew inspector</h2>
+      <h2 class="panel-title" id="h-inspect"><img class="ico" src="assets/brand/ui/preview-light.svg" alt="" width="20" height="20"><span data-lbl="inspector">Crew inspector</span></h2>
       <div id="inspector" class="inspector-empty">Select a crew member to see the traits Flagsmith received and exactly how each flag was evaluated for them.</div>
-      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/report-light.svg" alt="" width="20" height="20">Captain's log <small>audited</small></h3>
+      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/report-light.svg" alt="" width="20" height="20"><span data-lbl="log">Captain's log</span> <small>audited</small></h3>
       <div id="log" class="log" role="log"></div>
     </section>
   </div>
@@ -91,7 +91,7 @@
 
 <dialog id="dlgApprove" aria-labelledby="apTitle">
   <div class="dialog-body">
-    <div class="dialog-kicker mono-caps"><img src="assets/brand/ui/approval-light.svg" alt="" width="18" height="18">Change requires human approval</div>
+    <div class="dialog-kicker mono-caps"><img src="assets/brand/ui/approval-light.svg" alt="" width="18" height="18">Review and confirm this change</div>
     <h2 id="apTitle"></h2>
     <pre id="apDiff" class="block"></pre>
     <div id="apImpact"></div>

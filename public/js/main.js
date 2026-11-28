@@ -6,6 +6,7 @@ import { renderSystems, renderCrew, renderInspector, renderLog, renderConsole, r
 import { createCoach } from './coach.js';
 
 const EXPERIMENT_MISSION = 'oxygen-crisis';
+let stateVersion = 0;
 const state = { mission: null, snap: null, console: null, sel: null, seenFailing: false, proposed: false, lastStatus: null, pending: null, poll: null, variant: 'control', diagnosedSent: false };
 const coach = createCoach();
 
@@ -63,12 +64,22 @@ async function showTitle() {
   $$('.mission-card[data-id]', box).forEach((b) => (b.onclick = () => enter(b.dataset.id)));
   $('#director').onclick = proposeIncident;
   const q = new URLSearchParams(location.search).get('mission');
-  if (q && missions.some((m) => m.id === q)) enter(q);
+  if (q && missions.some((m) => m.id === q)) { history.replaceState(null, '', location.pathname); enter(q); } // deep link is consumed once
 }
 
 /* ---------------- game ---------------- */
+const SCENES = {
+  space: { systems: 'Vessel systems', crew: 'Crew', inspector: 'Crew inspector', log: "Captain's log" },
+  commerce: { systems: 'Checkout pipeline', crew: 'Customers', inspector: 'Customer inspector', log: 'Incident log' },
+};
+function applyScene(scene) {
+  const t = SCENES[scene] || SCENES.space;
+  for (const el of document.querySelectorAll('[data-lbl]')) el.textContent = t[el.dataset.lbl];
+}
+
 async function enter(id) {
   beep(660, 0.08);
+  stateVersion += 1; clearInterval(state.poll); // drop any in-flight poll from the previous mission
   state.mission = id; state.sel = null; state.seenFailing = false; state.proposed = false; state.diagnosedSent = false;
   $('#title').hidden = true; $('#game').hidden = false;
   state.variant = 'control';
@@ -78,8 +89,9 @@ async function enter(id) {
   state.snap = await api('POST', `/missions/${id}/start`, { player: player() });
   state.lastStatus = 'running';
   $('#missionName').textContent = `${state.snap.mission.ship} · ${state.snap.mission.title}`;
+  applyScene(state.snap.mission.scene);
   $('#envName').textContent = id;
-  $('#objective').textContent = 'Find what the failing crew share, then fix it with the smallest blast radius.';
+  $('#objective').textContent = state.snap.mission.scene === 'commerce' ? 'Find what the failing customers share, then fix it with the smallest blast radius.' : 'Find what the failing crew share, then fix it with the smallest blast radius.';
   coach.start(id === EXPERIMENT_MISSION && state.variant === 'coach');
   render(); await loadConsole();
   clearInterval(state.poll); state.poll = setInterval(refresh, 1000);
@@ -88,7 +100,6 @@ async function enter(id) {
 
 // A poll that was already in flight when an action completed can return STALE state after the action's fresh state.
 // Without this guard the status flips resolved -> running -> resolved and the debrief opens a second time.
-let stateVersion = 0;
 async function refresh() {
   const v = ++stateVersion;
   let next;
@@ -121,7 +132,7 @@ function render() {
   if (alert && !document.body.classList.contains('red-alert')) alarm();
   document.body.classList.toggle('red-alert', alert);
 
-  const ship = renderShip(s.systems);
+  const ship = renderShip(s.systems, s.mission.scene);
   $('#vessel').dataset.layout = ship.layout;
   setHtml($('#ship'), ship.html);
   renderSystems($('#systems'), s.systems);

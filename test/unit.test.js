@@ -53,3 +53,47 @@ test('hostName normalises Host headers and configured names (ports, brackets, tr
   assert.equal(hostName(undefined), '');
   assert.equal(hostName('evil.example:3000'), 'evil.example');
 });
+
+const { Experiment, MISSION } = require('../server/experiment');
+const { validateMission } = require('../server/engine');
+
+function fakeExperiment(failures) {
+  let attempts = 0;
+  const engine = { projects: { [MISSION]: { envKey: 'k' } }, fs: {
+    evaluateIdentity: async () => ({ briefing_style: { value: 'control' } }),
+    sendEvents: async () => { attempts += 1; if (attempts <= failures) throw new Error('upstream down'); },
+  } };
+  const x = new Experiment(engine); x.ready = true;
+  return { x, attempts: () => attempts };
+}
+
+test('experiment: a failed exposure send is retried, not silently lost', async () => {
+  const { x, attempts } = fakeExperiment(1);
+  await assert.rejects(x.assign('p1'));
+  assert.equal((await x.assign('p1')).experiment, true);
+  assert.equal(attempts(), 2, 'second assign re-sent the undelivered exposure');
+  await x.assign('p1');
+  assert.equal(attempts(), 2, 'once delivered, it is not sent again');
+  assert.equal(x.tally.real.control, 1, 'tallied once, after delivery');
+});
+
+test('experiment: a failed conversion send can be retried; concurrent sends deliver once', async () => {
+  const f = fakeExperiment(0);
+  await f.x.assign('p2');
+  let n = 0; f.x.fs.sendEvents = async () => { n += 1; await new Promise((r) => setTimeout(r, 20)); if (n === 1) throw new Error('boom'); };
+  await assert.rejects(f.x.record('p2', 'diagnosed'));
+  const [a, b] = await Promise.all([f.x.record('p2', 'diagnosed'), f.x.record('p2', 'diagnosed')]);
+  assert.deepEqual([a.accepted, b.accepted].sort(), [false, true]);
+  assert.equal(n, 2, 'one failed attempt plus exactly one successful delivery');
+});
+
+test('mission preflight rejects malformed contributed JSON with actionable messages', () => {
+  const good = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '../missions/oxygen-crisis.json'), 'utf8'));
+  assert.doesNotThrow(() => validateMission(good, 'good.json'));
+  const mut = (fn) => { const m = JSON.parse(JSON.stringify(good)); fn(m); return m; };
+  assert.throws(() => validateMission(mut((m) => { m.failures[0].feature = 'nope'; }), 'x.json'), /unknown feature "nope"/);
+  assert.throws(() => validateMission(mut((m) => { m.failures[0].identity.op = 'approx'; }), 'x.json'), /unsupported comparison/);
+  assert.throws(() => validateMission(mut((m) => { m.population = []; }), 'x.json'), /non-empty array/);
+  assert.throws(() => validateMission(mut((m) => { m.features.push({ ...m.features[0] }); }), 'x.json'), /duplicate feature/);
+  assert.throws(() => validateMission(mut((m) => { m.segments[0].conditions[0].operator = 'WAT'; }), 'x.json'), /unsupported operator/);
+});

@@ -16,10 +16,33 @@ const SEG_OPS = {
 const HINT_COST = 40;
 const OPS = { lt: (a, b) => a < b, lte: (a, b) => a <= b, gt: (a, b) => a > b, gte: (a, b) => a >= b, eq: (a, b) => a === b, neq: (a, b) => a !== b };
 
+/** Preflight for contributed mission JSON: friendly errors before anything touches Flagsmith. */
+function validateMission(m, file) {
+  const bad = (msg) => { throw new Error(`Invalid mission ${file}: ${msg}`); };
+  const names = (arr, what) => { const seen = new Set(); for (const x of arr) { if (!x || typeof x.name !== 'string') bad(`${what} needs a string "name"`); if (seen.has(x.name)) bad(`duplicate ${what} "${x.name}"`); seen.add(x.name); } return seen; };
+  for (const k of ['id', 'title', 'ship']) if (typeof m[k] !== 'string' || !m[k]) bad(`missing string "${k}"`);
+  if (!/^[a-z0-9-]{1,40}$/.test(m.id)) bad('"id" must be lowercase letters, digits and dashes');
+  for (const k of ['systems', 'features', 'segments', 'population', 'failures', 'benefits']) if (!Array.isArray(m[k]) || !m[k].length) bad(`"${k}" must be a non-empty array`);
+  if (!(m.timeLimitSec > 0)) bad('"timeLimitSec" must be a positive number');
+  const features = names(m.features, 'feature'); const segments = names(m.segments, 'segment');
+  const systems = new Set(m.systems.map((s) => s.id)); const ids = new Set();
+  for (const p of m.population) { if (typeof p.id !== 'string' || !p.traits || typeof p.traits !== 'object') bad('every population entry needs "id" and "traits"'); if (ids.has(p.id)) bad(`duplicate identity "${p.id}"`); ids.add(p.id); }
+  for (const sg of m.segments) for (const c of sg.conditions || bad(`segment "${sg.name}" needs "conditions"`)) if (!SEG_OPS[c.operator]) bad(`segment "${sg.name}" uses unsupported operator "${c.operator}"`);
+  for (const f of m.failures) {
+    if (!features.has(f.feature)) bad(`failure "${f.id}" references unknown feature "${f.feature}"`);
+    if (!systems.has(f.system)) bad(`failure "${f.id}" references unknown system "${f.system}"`);
+    if (!f.identity || !OPS[f.identity.op]) bad(`failure "${f.id}" uses unsupported comparison "${f.identity && f.identity.op}"`);
+    if (typeof f.whenEnabled !== 'boolean') bad(`failure "${f.id}" needs boolean "whenEnabled"`);
+  }
+  for (const b of m.benefits) if (!features.has(b.feature)) bad(`benefit references unknown feature "${b.feature}"`);
+  if (m.solution && m.solution.segment && !segments.has(m.solution.segment)) bad(`solution references unknown segment "${m.solution.segment}"`);
+}
+
 function loadMissions() {
   const out = {};
   for (const f of fs.readdirSync(MISSIONS_DIR).filter((f) => f.endsWith('.json'))) {
     const m = JSON.parse(fs.readFileSync(path.join(MISSIONS_DIR, f), 'utf8'));
+    validateMission(m, f);
     out[m.id] = m;
   }
   return out;
@@ -106,11 +129,15 @@ class Engine {
       const fsegs = (await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${c.featureIds[f.name]}`)).results;
       for (const fsg of fsegs) await this.fs.admin('DELETE', `/features/feature-segments/${fsg.id}/`);
     }
-    // remove identity overrides, set env-level state back to the initial values
+    // set env-level enabled state (and value) back to the initial values. Identity-specific overrides made by hand
+    // in the dashboard are NOT removed: reset only guarantees what the game itself can change (documented limitation).
     const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?page_size=200`)).results;
     for (const f of m.features) {
       const st = states.find((s) => s.feature === c.featureIds[f.name] && !s.feature_segment && !s.identity);
-      if (st && st.enabled !== f.enabled) await this.fs.admin('PATCH', `/environments/${c.envKey}/featurestates/${st.id}/`, { enabled: f.enabled });
+      const initVal = f.value === undefined ? null : f.value;
+      if (st && (st.enabled !== f.enabled || (f.value !== undefined && st.feature_state_value !== initVal))) {
+        await this.fs.admin('PATCH', `/environments/${c.envKey}/featurestates/${st.id}/`, f.value !== undefined ? { enabled: f.enabled, feature_state_value: initVal } : { enabled: f.enabled });
+      }
     }
   }
 
@@ -248,13 +275,16 @@ class Engine {
 
   async resolve(mId, snap, elapsed) {
     const m = this.missions[mId]; const run = this.runs[mId];
-    const benefit = m.benefits[0];
-    const collateral = snap.crew.filter((x) => !x.wouldFail && !(x.flags[benefit.feature] && x.flags[benefit.feature].enabled)).length;
-    const grade = collateral === 0 ? 'S' : 'B';
-    const score = Math.max(0, Math.round(1000 - collateral * 60 - elapsed * 1.5 - Math.max(0, run.actions - 2) * 25 - run.hintsUsed * HINT_COST));
+    // collateral: healthy crew who lost ANY mission benefit; unrelated: flags the mission never needed touched, per identity
+    const lost = (x) => m.benefits.some((b) => !(x.flags[b.feature] && x.flags[b.feature].enabled));
+    const collateral = snap.crew.filter((x) => !x.wouldFail && lost(x)).length;
+    const touched = new Set([...m.failures.map((f) => f.feature), ...m.benefits.map((b) => b.feature)]);
+    const unrelated = m.features.filter((f) => !touched.has(f.name)).reduce((n, f) => n + snap.crew.filter((x) => !!(x.flags[f.name] && x.flags[f.name].enabled) !== f.enabled).length, 0);
+    const grade = collateral === 0 && unrelated === 0 ? 'S' : 'B';
+    const score = Math.max(0, Math.round(1000 - collateral * 60 - unrelated * 20 - elapsed * 1.5 - Math.max(0, run.actions - 2) * 25 - run.hintsUsed * HINT_COST));
     run.status = 'resolved'; run.resolvedAt = Date.now();
-    run.result = { grade, score, collateral, elapsedSec: Math.round(elapsed), actions: run.actions, hints: run.hintsUsed, text: m.debrief[grade], verifiedByFlagsmith: true };
-    run.log.push({ t: Date.now(), kind: 'sys', text: `VERIFIED via Flagsmith: 0 crew affected, ${collateral} lost the upgrade needlessly. Grade ${grade}.` });
+    run.result = { grade, score, collateral, unrelated, elapsedSec: Math.round(elapsed), actions: run.actions, hints: run.hintsUsed, text: m.debrief[grade], verifiedByFlagsmith: true };
+    run.log.push({ t: Date.now(), kind: 'sys', text: `VERIFIED via Flagsmith: 0 crew affected, ${collateral} lost the upgrade needlessly${unrelated ? `, ${unrelated} unrelated flag evaluations changed` : ''}. Grade ${grade}.` });
   }
 
   hintsFor(m) {
@@ -334,7 +364,7 @@ class Engine {
       return { id: s.id, label: s.label, health: h, status: hit ? (h < 40 ? 'CRITICAL' : 'DEGRADED') : (h < 100 ? 'RECOVERING' : 'NOMINAL') };
     });
     return {
-      mission: { id: m.id, title: m.title, ship: m.ship, briefing: m.briefing, timeLimitSec: m.timeLimitSec },
+      mission: { id: m.id, title: m.title, ship: m.ship, scene: m.scene || 'space', briefing: m.briefing, timeLimitSec: m.timeLimitSec },
       status: run.status, elapsed: Math.round(elapsed), remaining: Math.max(0, m.timeLimitSec - Math.round(elapsed)),
       systems, crew: snap.crew.map((x) => ({ id: x.id, label: x.label, traits: x.traits, flags: x.flags, failing: x.failing, protected: x.protected, failures: x.failures })),
       affected: snap.affected, total: snap.crew.length, hints: { used: run.hintsUsed, total: this.hintsFor(m).length, cost: HINT_COST }, log: run.log.slice(-30), result: run.result,
@@ -342,4 +372,4 @@ class Engine {
   }
 }
 
-module.exports = { Engine, PROJECT_NAME };
+module.exports = { validateMission, Engine, PROJECT_NAME };

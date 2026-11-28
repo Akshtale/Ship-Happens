@@ -13,7 +13,7 @@ A new feature shipped. It works for most people. For a specific group it is kill
 |---|---|
 | ▶ **Demo trailer** | 2:05, built from real captures: dialogue [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt), cue sheet [`docs/trailer/CUE_SHEET.md`](docs/trailer/CUE_SHEET.md). Rebuild with `scripts/trailer/` (see below) |
 | 🧪 **Flagsmith experiment screenshots** | [`docs/screenshots/`](docs/screenshots) (taken from the real Flagsmith dashboard) |
-| ✅ **Tests** | 36 tests: 30 end-to-end against live Flagsmith + 6 unit (`npm test`) |
+| ✅ **Tests** | 41 tests: 32 end-to-end against live Flagsmith + 9 unit (`npm test`) |
 
 ## Run it (one command)
 
@@ -123,7 +123,7 @@ Without voice files the mixer still produces a music-and-SFX cut, lists exactly 
 
 ## Tests, security, supply chain
 
-- `npm test`: 36 tests: Flagsmith-driven outcomes, grading, validation, hints, Director self-check, postmortem, experiment assignment and variant key, plus the security regressions below. CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- `npm test`: 41 tests: Flagsmith-driven outcomes, grading, validation, hints, Director self-check, postmortem, experiment assignment and variant key, plus the security regressions below. CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 - Hardening (details and history in [`SECURITY.md`](SECURITY.md)): **server-issued single-use approvals** (the applied action is the stored one), **Host allow-list against DNS rebinding**, **no HTTP endpoint returns a credential** (master keys are minted by `docker compose exec … cli-env.js` and rotated), strict CSP, whitelist validation, body and rate limits, non-root read-only container, loopback-only ports. An earlier revision had a master-key endpoint and a client-asserted approval flag; a security review caught it and both were removed, with tests that attack them.
 - Zero npm runtime dependencies; vendored OFL fonts and pinned images are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md). Dependabot watches the images.
 
@@ -156,6 +156,6 @@ Things that cost us time, in case they help the team:
 
 ## Known limitations
 
-2D control room (no 3D); one shared run per mission and no authentication (a local trainer, not a service); no hosted demo (Docker only); the Director is template-driven; the experiment's traffic is simulated.
+2D control room (no 3D); the "approval" is a UI-confirmed, single-use, action-bound ticket issued by the server, **not** independent authentication of a person (this is a localhost trainer); reset restores the game's own changes (enabled state, values, segment overrides) but not identity overrides made by hand in the dashboard; the blast-radius figure is a local estimate and Flagsmith verifies the real outcome; one shared run per mission and no authentication (a local trainer, not a service); no hosted demo (Docker only); the Director is template-driven; the experiment's traffic is simulated.
 
 MIT licensed.
