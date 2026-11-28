@@ -3,43 +3,57 @@
 **The first release you'll have to survive.**
 An incident-response escape room where every disaster is a real feature-flag problem, running on **self-hosted [Flagsmith](https://github.com/Flagsmith/flagsmith)**.
 
-A new feature shipped. It works for most people. For a specific group, it's killing the ship (or the checkout, or the stream). You get the Flagsmith console, a clock, and an approval gate. Find the segment, ship the smallest fix, and the simulation only recovers if **Flagsmith itself** says every identity is healthy.
+A new feature shipped. It works for most people. For a specific group it is killing the ship (or the checkout, or the stream). You get the Flagsmith console, a clock and an approval gate. Find the segment, ship the smallest fix, and the simulation only recovers if **Flagsmith itself** says every identity is healthy.
 
-> Built for the WeMakeDevs × Flagsmith *Toggle Wars* hackathon — Track 03 (build on open-source Flagsmith), with Track 02 and Track 04 components.
+> Built for the WeMakeDevs × Flagsmith *Toggle Wars* hackathon. Primary target: **Track 03** (build on open-source Flagsmith). Also enters Track 01, Track 02 (Director component) and Track 04 (agent skill). See [what each track covers, honestly](#tracks--what-is-and-is-not-claimed).
+
+| | |
+|---|---|
+| ▶ **Demo video** | [`docs/demo/ship-happens-demo.webm`](docs/demo/ship-happens-demo.webm) (1:57, captioned) · narration script: [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) |
+| 🧪 **Flagsmith experiment screenshots** | [`docs/screenshots/`](docs/screenshots) (taken from the real Flagsmith dashboard) |
+| ✅ **Tests** | 20 end-to-end tests against live Flagsmith (`npm test`) |
 
 ## Run it (one command)
 
+Requires Docker with Compose. Nothing else: the app has **zero npm dependencies**.
+
 ```bash
-git clone <this repo> && cd Ship-Happens
-docker compose up -d --build     # Postgres + Flagsmith + the SHIP HAPPENS bridge
-open http://localhost:3000       # first boot takes ~1 minute while Flagsmith migrates
+git clone https://github.com/Akshtale/Ship-Happens.git && cd Ship-Happens
+docker compose up -d --build     # Postgres + Flagsmith 2.295.2 + the game bridge
 ```
 
+First boot takes about a minute while Flagsmith migrates (we measured ~60 s from a clean clone). Then:
+
 - Game: <http://localhost:3000>
-- Flagsmith dashboard (watch your changes land for real): <http://localhost:8000> — login `captain@ship.happens` / `Str0ng-Passw0rd!` (demo-only credentials)
-- Tests: `npm test` (needs the stack running) — 12 end-to-end tests against live Flagsmith.
+- Flagsmith dashboard (watch your changes land): <http://localhost:8000> — `captain@ship.happens` / `Str0ng-Passw0rd!` (demo-only; override via `.env`, see [`.env.example`](.env.example))
+- Tests: `npm test`
+- Fill the experiment with simulated players (about a minute): `node scripts/simulate-players.js 240`, then open <http://localhost:3000/experiment.html>
 
-## Why this is more than a themed dashboard
+Everything is bound to `127.0.0.1`. See [`SECURITY.md`](SECURITY.md).
 
-The simulated world has **no hard-coded outcome**. For every crew member the bridge calls Flagsmith's identity-evaluation API (`POST /api/v1/identities/` with their traits) and applies the mission's failure rules to *what Flagsmith returned*. Your fix is a real Admin-API write; the grade comes from re-evaluating every identity afterwards.
+## How it works, and why it is not a themed dashboard
+
+The simulated world has **no hard-coded outcomes**. For every crew member the bridge calls Flagsmith's identity-evaluation API (`POST /api/v1/identities/` with their traits) and applies the mission's failure rules to *what Flagsmith returned*. Your fix is a real Admin-API write; the grade comes from re-evaluating every identity afterwards.
 
 ```
  player ──approve──▶ bridge ──Admin API──▶ Flagsmith (self-hosted)
                        ▲                        │
-                       └── identity evaluation ◀┘   → crew healthy? → verdict
+                       └── identity evaluation ◀┘   → everyone healthy? → verdict
 ```
 
-What you practise, for real: reading **segment rules**, understanding **why an identity got a flag state** (`STATIC` vs `TARGETING_MATCH; segment=…`), **segment overrides vs global rollbacks**, and **blast radius**.
+What you practise for real: reading **segment rules**, understanding **why an identity got a flag state** (`STATIC` vs `TARGETING_MATCH; segment=…`), **segment overrides vs global rollbacks**, and **blast radius**.
 
 | Fix | Result |
 |---|---|
-| Segment override on the culprit segment | Grade **S** — upgrade stays on for everyone who can use it |
-| Global rollback | Grade **B** — crew saved, but you threw away a working feature |
+| Segment override on the culprit segment | Grade **S**: the upgrade stays on for everyone who can use it |
+| Global rollback | Grade **B**: crew saved, but you threw away a working feature |
 | Nothing / wrong segment | The ship is lost |
 
-## Reusable scenario engine (Track 03)
+Extras: **blast-radius preview** before you approve (clearly labelled an *estimate*; Flagsmith decides the real outcome), **progressive hints** that cost points, a **postmortem generated from the audit log**, keyboard shortcuts, sound toggle, reduced-motion support, and a mobile layout.
 
-Missions are plain JSON in [`missions/`](missions/). Drop a file in, restart the bridge, and it is provisioned into Flagsmith (features, segments, a dedicated environment, identities) automatically:
+## Reusable scenario engine
+
+Missions are plain JSON in [`missions/`](missions/). Drop one in and it is provisioned into Flagsmith automatically (features, segments, a dedicated environment, identities). Provisioning is idempotent and doubles as *reset*.
 
 ```jsonc
 { "features":  [{ "name": "checkout_v3", "enabled": true }],
@@ -48,59 +62,80 @@ Missions are plain JSON in [`missions/`](missions/). Drop a file in, restart the
   "failures":  [{ "feature": "checkout_v3", "whenEnabled": true, "identity": { "trait": "app_version", "op": "lt", "value": 4.2 }, "effect": "Payment declined." }] }
 ```
 
-Included: **The Oxygen Crisis** (spaceship) and **The Checkout Meltdown** (no spaceship — same engine, proving it's a training framework, not a one-off game). Provisioning is idempotent and doubles as *reset*.
-Everything runs in an isolated training project with synthetic identities and never touches real flags.
+Included: **The Oxygen Crisis** (spaceship) and **The Checkout Meltdown** (no spaceship: same engine, proving it is a training framework). Everything runs in an isolated training project with synthetic identities and never touches real flags.
 
-## Chaos Director — scenario generator (Track 02 component)
+## Tracks: what is, and is not, claimed
 
-`🎲 Chaos Director` on the title screen generates a **new** incident (seeded templates: warp drive, streaming, banking). It:
+| Track | What we built | Honest scope |
+|---|---|---|
+| **03 Build on OSS Flagsmith** (primary) | Self-hosted stack via Docker Compose, scenario engine, control-room UI, CLI credential endpoint, tests, CI | One shared run per mission; no auth. This is a local trainer |
+| **01 Test something real** | A real Flagsmith experiment (below) with screenshots from Flagsmith's own dashboard | **Traffic is simulated bots** with conversion rates *we programmed*. It proves the pipeline, not a finding about humans. Real players are tagged separately |
+| **04 Agent skills** | [`skill/flagsmith-incident-triage`](skill/flagsmith-incident-triage/SKILL.md): CLI-only triage with an approval gate and verification | The token figure from our script is a **proxy** (see below). The form needs the real count from *your* agent run |
+| **02 AI agents** | The Chaos Director + skill workflow | **Weakest claim.** The Director is deterministic and template-driven: **not an LLM**. It does propose → human approval → provision → self-verify. Decide whether that fits the track |
 
-1. **proposes** a plan and shows exactly what it will create — nothing changes yet;
-2. waits for **human approval**;
-3. provisions it in Flagsmith, then **self-verifies**: the mission must start broken, and applying the surgical fix itself must yield grade S. Otherwise it discards the mission.
+### Track 01: the experiment, end to end
 
-It also writes a **postmortem** (`GET /api/missions/<id>/postmortem`) built only from the recorded audit log and verified result.
+Flagsmith's own experimentation (enabled with `EXPERIMENTATION_ENABLED=True`, events stored in Flagsmith's PostgreSQL) does all of this; our bridge is just the server-side SDK:
 
-> Honest scope: the Director is deterministic and template-driven — it is **not** LLM-powered. It uses the Flagsmith Admin API (not MCP/CLI).
+1. **Multivariate flag** `briefing_style` (`control` / `coach`, 50/50). The `coach` variant shows a step-by-step overlay; control shows nothing.
+2. Flagsmith evaluates the player's identity and returns the variant; the bridge sends `$flag_exposure` to `POST /api/v1/events`.
+3. Conversion events (`diagnosed` = inspected a genuinely failing crew member, `resolved`) are sent the same way.
+4. **Flagsmith computes** lift, credible interval and win probability. Nothing statistical is computed by this repo.
 
-## Flagsmith Agent Skill (Track 04 component)
+On our clean-clone run (240 simulated bots): *diagnosed* control 52/117 vs coach 77/124, and Flagsmith reported a **+39.7% lift** for `coach` (credible interval 5% to 74%, 98.8% probability of being best). Those rates follow the probabilities we put in the bots ([`scripts/simulate-players.js`](scripts/simulate-players.js)), so **do not read it as evidence about real players.** The in-app page <http://localhost:3000/experiment.html> says so too.
 
-[`skill/flagsmith-incident-triage/SKILL.md`](skill/flagsmith-incident-triage/SKILL.md) teaches a coding agent to triage a feature-flag incident using **only the official Flagsmith CLI** (`@flagsmith/cli`): scope → compare affected vs healthy identity (`flagsmith eval --identity --trait`) → read the segment rule → **propose and stop for human approval** → apply a segment override → verify by real evaluation → report with a rollback command. All output is filtered with `--jq` to keep tokens low.
+Regenerate the screenshots with `STUB_FLAGSMITH_UI_FLAGS=1 NODE_PATH=$(npm root -g) node scripts/capture-flagsmith-screenshots.js` (the stub is needed only if the machine cannot reach flagsmith.com, see feedback).
 
-Run its exact command sequence against a live mission (the human-approval point is simulated by `AUTO_APPROVE=1`):
+### Track 04: the agent skill
+
+[`SKILL.md`](skill/flagsmith-incident-triage/SKILL.md) teaches a coding agent to: scope the feature → compare an affected and a healthy identity with `flagsmith eval --identity --trait` → read the segment rule → **propose, then stop for human approval** → `flagsmith flag update … --disable --segment … --yes` → verify by real evaluation → report with a rollback command. Output is filtered with `--jq` to save tokens. The CLI itself refuses non-interactive writes without `--yes`, which the skill only adds after approval.
 
 ```bash
 AUTO_APPROVE=1 skill/flagsmith-incident-triage/scripts/demo-run.sh
-# => 8 CLI calls, ~700 chars of CLI output (~170-token proxy), game verdict: resolved S
+# clean-clone measurement: 8 CLI calls, ~800 chars of CLI output, game verdict: resolved S
 ```
 
-That script's token figure is a **proxy** (CLI output chars ÷ 4), not a model token count. For the submission form, record the real count from your own agent run (agent/model dependent).
+~800 chars ÷ 4 ≈ 200 is a **proxy**, not a model token count. For the submission form, run your own agent with the skill and record the count it reports, together with the agent and model.
 
-Safety: refuses production, one change at a time, verification before reporting, and the CLI itself refuses non-interactive writes without `--yes`, which the skill only adds *after* approval.
+### Chaos Director
+
+The `🎲 Chaos Director` card generates a **new** incident from seeded templates (warp drive, streaming, banking). It shows exactly what it will create, waits for approval, provisions it in Flagsmith, then **proves the mission is solvable**: it starts broken, and applying the surgical fix itself must yield grade S, otherwise the mission is discarded. Every approved incident adds a few decoy features to the shared training project.
+
+## Tests, security, supply chain
+
+- `npm test`: 20 end-to-end tests: Flagsmith-driven outcomes, approval gate, grading, validation, CSRF/CSP/limits, hints, preview, Director self-check, postmortem, experiment assignment and variant key. CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- Hardening (details in [`SECURITY.md`](SECURITY.md)): strict CSP with no inline code or external hosts, CSRF guard, whitelist validation, body and rate limits, non-root read-only container, loopback-only ports.
+- Zero npm runtime dependencies; vendored OFL fonts and pinned images are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md). Dependabot watches the images.
 
 ## Layout
 
 ```
-docker-compose.yml        Postgres + flagsmith/flagsmith + bridge
-server/flagsmith.js       tiny Admin + SDK API client (zero dependencies)
-server/engine.js          provisioning, evaluation, actions, grading, postmortem
-server/director.js        scenario generator + self-verification
+docker-compose.yml        Postgres + flagsmith/flagsmith:2.295.2 + bridge
+server/                   flagsmith client, engine, director, experiment, validation, HTTP
 missions/*.json           scenarios
-public/                   control-room UI (vanilla JS/CSS/SVG)
+public/                   control-room UI (ES modules, vanilla CSS/SVG, vendored fonts)
 skill/                    Agent Skill + runnable demo
+scripts/                  simulate-players, capture screenshots, record demo
 test/e2e.test.js          proves the simulation is driven by real Flagsmith state
+docs/                     demo video, screenshots, narration script
 ```
 
 ## Flagsmith feedback gathered while building
 
-- Self-hosted **free plan is capped at one project** (hard-coded; `MAX_PROJECTS_IN_FREE_PLAN` does not lift it). We model each mission as an *environment* of one project.
-- **Trait typing gotcha:** a trait sent as JSON `4.0` arrives as the integer `4`, and a `LESS_THAN 4.2` segment condition then did not match it. Our tests caught the divergence; we avoid whole-number floats in scenarios.
-- The CLI needs an organisation **Master API key** (`FLAGSMITH_API_KEY_<host>`) when no OS keychain exists (CI, containers). Clear message, but easy to miss.
-- `flagsmith eval --identity --trait` is a superb what-if tool; `--jq` makes it agent-friendly. A `--dry-run` for `flag update` would complete the story.
+Things that cost us time, in case they help the team:
+
+- **`EXPERIMENTATION_ENABLED` is off by default**, and the first call just returns a bare 403. Discoverable only by reading the permission class.
+- **Multivariate option `key` matters, silently.** Without a `key`, results exist but the UI shows `Variant_1` with no data, because `$flag_exposure.value` is matched against `key`, not `string_value`. A validation warning or auto-derived key would save an hour.
+- **`PATCH /projects/{p}/features/{f}/mv-options/{id}/` returns 500** (`KeyError: 'feature'` in the serializer's `validate`) on 2.295.2. `PUT` works.
+- Self-hosted **free plan is capped at one project** (hard-coded; `MAX_PROJECTS_IN_FREE_PLAN` does not lift it), so each mission is an *environment* of one project.
+- **Trait typing gotcha:** a trait sent as JSON `4.0` arrives as integer `4`, and a `LESS_THAN 4.2` segment condition did not match it. Our tests caught the divergence; scenarios avoid whole-number floats.
+- **The dashboard shows a "Maintenance" page if `flagsmith.com` is unreachable**, because it fetches its own UI flags from there. Surprising for an air-gapped self-hosted install.
+- The CLI needs an organisation **Master API key** (`FLAGSMITH_API_KEY_<host>`) when no OS keychain exists. Clear message, easy to miss. `flagsmith eval --identity --trait` is a superb what-if tool; a `--dry-run` for `flag update` would complete the story.
+- The `flagsmith/flagsmith` image has Python but no `wget`/`curl`, which matters for Compose health checks.
 - Segment-override creation takes two Admin API calls (feature-segment, then feature-state), and listing overrides requires a `feature` filter.
 
-## Not included (on purpose)
+## Known limitations
 
-No A/B experiment (Track 01) — we did not build or verify Flagsmith's experiment/analytics results, so we don't claim it.
+2D control room (no 3D); one shared run per mission and no authentication (a local trainer, not a service); no hosted demo (Docker only); the Director is template-driven; the experiment's traffic is simulated.
 
 MIT licensed.

@@ -21,7 +21,7 @@
   <div class="honesty" role="note">
     <b>Read this first.</b> Assignment, exposure tracking and every statistic below are produced by <b>self-hosted Flagsmith</b>.
     The traffic in this demo is <b>simulated bots</b> with conversion rates we programmed, so the result shows the pipeline works —
-    it is not a finding about real people. Real players are counted separately and are tagged in event metadata.
+    it is not a finding about real people. Events from bots carry <code>simulated: true</code> in their metadata, so they can be told apart from real players.
   </div>
   <div class="xp-actions"><button class="btn small" id="refresh" type="button">Refresh results</button><a class="btn small ghost" href="http://localhost:8000" target="_blank" rel="noopener noreferrer">Open in Flagsmith ↗</a><span id="asof" class="dim"></span></div>
   <section id="cards" class="xp-cards" aria-live="polite"></section>
