@@ -3,10 +3,17 @@
 const fs = require('fs');
 const path = require('path');
 const { Flagsmith } = require('./flagsmith');
+const { HttpError } = require('./validate');
 
 // Self-hosted free plan allows ONE project, so every mission is an environment of one project.
 const PROJECT_NAME = 'Ship Happens Training';
 const MISSIONS_DIR = process.env.MISSIONS_DIR || path.join(__dirname, '..', 'missions');
+const SEG_OPS = {
+  EQUAL: (a, b) => String(a) === String(b), NOT_EQUAL: (a, b) => String(a) !== String(b),
+  LESS_THAN: (a, b) => Number(a) < Number(b), LESS_THAN_INCLUSIVE: (a, b) => Number(a) <= Number(b),
+  GREATER_THAN: (a, b) => Number(a) > Number(b), GREATER_THAN_INCLUSIVE: (a, b) => Number(a) >= Number(b),
+};
+const HINT_COST = 40;
 const OPS = { lt: (a, b) => a < b, lte: (a, b) => a <= b, gt: (a, b) => a > b, gte: (a, b) => a >= b, eq: (a, b) => a === b, neq: (a, b) => a !== b };
 
 function loadMissions() {
@@ -78,16 +85,15 @@ class Engine {
       ctx.segmentIds[s.name] = seg.id;
     }
     this.projects[m.id] = ctx;
-    this.fs.projectId = proj.id; this.fs.envKey = env.api_key; // overwritten per call via use()
 
     // reset to the "broken release" starting state
     await this.resetState(m);
-    this.runs[m.id] = { status: 'ready', startedAt: null, resolvedAt: null, log: [], health: Object.fromEntries(m.systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, player: null };
+    this.runs[m.id] = { status: 'ready', startedAt: null, resolvedAt: null, log: [], health: Object.fromEntries(m.systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, hintsUsed: 0, player: null };
     delete this.cache[m.id];
     return ctx;
   }
 
-  use(mId) { const c = this.projects[mId]; this.fs.envKey = c.envKey; this.fs.projectId = c.projectId; return c; }
+  use(mId) { return this.projects[mId]; }
 
   async resetState(m) {
     const c = this.use(m.id);
@@ -106,11 +112,13 @@ class Engine {
 
   // ---------- evaluation: the simulated world reads REAL Flagsmith state ----------
   async snapshot(mId, force = false) {
-    const c = this.cache[mId];
-    if (!force && c && Date.now() - c.at < 1500) return c.snapshot;
-    const m = this.missions[mId]; this.use(mId);
+    const cached = this.cache[mId];
+    if (!force && cached && Date.now() - cached.at < 1500) return cached.snapshot;
+    const m = this.missions[mId]; const c = this.use(mId);
     const crew = await Promise.all(m.population.map(async (p) => {
-      const flags = await this.fs.evaluateIdentity(p.id, p.traits);
+      const all = await this.fs.evaluateIdentity(c.envKey, p.id, p.traits);
+      // the Flagsmith project is shared by every mission (and the experiment): only show this mission's flags
+      const flags = Object.fromEntries(m.features.filter((f) => all[f.name]).map((f) => [f.name, all[f.name]]));
       const failures = m.failures.filter((f) => {
         const fl = flags[f.feature];
         const flagOn = fl ? fl.enabled : false;
@@ -119,7 +127,7 @@ class Engine {
         return OPS[f.identity.op](t, f.identity.value);
       });
       const wouldFail = m.failures.some((f) => OPS[f.identity.op](p.traits[f.identity.trait], f.identity.value));
-      return { id: p.id, label: p.label, traits: p.traits, flags, failing: failures.length > 0, failures: failures.map((f) => ({ id: f.id, system: f.system, effect: f.effect })), wouldFail };
+      return { id: p.id, label: p.label, traits: p.traits, flags, failing: failures.length > 0, protected: wouldFail && failures.length === 0, failures: failures.map((f) => ({ id: f.id, system: f.system, effect: f.effect })), wouldFail };
     }));
     const snapshot = { at: Date.now(), crew, affected: crew.filter((x) => x.failing).length };
     this.cache[mId] = { at: Date.now(), snapshot };
@@ -153,8 +161,8 @@ class Engine {
   // ---------- actions (every state change goes through Flagsmith's Admin API) ----------
   async apply(mId, a) {
     const m = this.missions[mId]; const c = this.use(mId); const run = this.runs[mId];
-    if (!a.approved) throw Object.assign(new Error('Change not approved. A human must approve every change to Flagsmith.'), { status: 403 });
-    if (!m.features.find((f) => f.name === a.feature)) throw Object.assign(new Error('Unknown feature'), { status: 400 });
+    if (!a.approved) throw new HttpError(403, 'Change not approved. A human must approve every change to Flagsmith.');
+    if (!m.features.find((f) => f.name === a.feature)) throw new HttpError(400, 'Unknown feature');
     const fid = c.featureIds[a.feature];
     const before = await this.snapshot(mId, true);
     let desc;
@@ -165,7 +173,7 @@ class Engine {
       desc = `set ${a.feature} = ${a.enabled ? 'ON' : 'OFF'} for EVERYONE`;
     } else if (a.type === 'segment_override') {
       const sid = c.segmentIds[a.segment];
-      if (!sid) throw Object.assign(new Error('Unknown segment'), { status: 400 });
+      if (!sid) throw new HttpError(400, 'Unknown segment');
       const existing = (await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${fid}`)).results.find((x) => x.segment === sid);
       let fsgId = existing && existing.id;
       if (!fsgId) {
@@ -185,7 +193,7 @@ class Engine {
       const existing = (await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${fid}`)).results.find((x) => x.segment === sid);
       if (existing) await this.fs.admin('DELETE', `/features/feature-segments/${existing.id}/`);
       desc = `removed override on ${a.feature} for segment "${a.segment}"`;
-    } else throw Object.assign(new Error('Unknown action type'), { status: 400 });
+    } else throw new HttpError(400, 'Unknown action type');
 
     const after = await this.snapshot(mId, true);
     run.actions += 1;
@@ -198,7 +206,7 @@ class Engine {
   async start(mId, player) {
     const run = this.runs[mId];
     await this.resetState(this.missions[mId]);
-    Object.assign(run, { status: 'running', startedAt: Date.now(), resolvedAt: null, log: [{ t: Date.now(), kind: 'sys', text: 'Mission started. All changes are audited.' }], health: Object.fromEntries(this.missions[mId].systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, player: player || null });
+    Object.assign(run, { status: 'running', startedAt: Date.now(), resolvedAt: null, log: [{ t: Date.now(), kind: 'sys', text: 'Mission started. All changes are audited.' }], health: Object.fromEntries(this.missions[mId].systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, hintsUsed: 0, player: player || null });
     delete this.cache[mId];
     return this.state(mId);
   }
@@ -230,10 +238,51 @@ class Engine {
     const benefit = m.benefits[0];
     const collateral = snap.crew.filter((x) => !x.wouldFail && !(x.flags[benefit.feature] && x.flags[benefit.feature].enabled)).length;
     const grade = collateral === 0 ? 'S' : 'B';
-    const score = Math.max(0, Math.round(1000 - collateral * 60 - elapsed * 1.5 - Math.max(0, run.actions - 2) * 25));
+    const score = Math.max(0, Math.round(1000 - collateral * 60 - elapsed * 1.5 - Math.max(0, run.actions - 2) * 25 - run.hintsUsed * HINT_COST));
     run.status = 'resolved'; run.resolvedAt = Date.now();
-    run.result = { grade, score, collateral, elapsedSec: Math.round(elapsed), actions: run.actions, text: m.debrief[grade], verifiedByFlagsmith: true };
+    run.result = { grade, score, collateral, elapsedSec: Math.round(elapsed), actions: run.actions, hints: run.hintsUsed, text: m.debrief[grade], verifiedByFlagsmith: true };
     run.log.push({ t: Date.now(), kind: 'sys', text: `VERIFIED via Flagsmith: 0 crew affected, ${collateral} lost the upgrade needlessly. Grade ${grade}.` });
+  }
+
+  hintsFor(m) {
+    if (m.hints && m.hints.length) return m.hints;
+    return [
+      'Click an affected crew member, then a healthy one. Compare their traits.',
+      'Read the segment rules in the console. Which rule matches ONLY the affected group?',
+      `A segment override on "${m.solution.segment}" turns ${m.solution.feature} off just for them. No global rollback needed.`,
+    ];
+  }
+
+  async hint(mId) {
+    const m = this.missions[mId]; const run = this.runs[mId];
+    const all = this.hintsFor(m);
+    if (run.status !== 'running') return { hint: null, used: run.hintsUsed, total: all.length };
+    if (run.hintsUsed < all.length) {
+      run.hintsUsed += 1;
+      run.log.push({ t: Date.now(), kind: 'sys', text: `HINT ${run.hintsUsed}/${all.length} (−${HINT_COST} pts): ${all[run.hintsUsed - 1]}` });
+    }
+    return { hint: all[Math.min(run.hintsUsed, all.length) - 1] || null, used: run.hintsUsed, total: all.length, cost: HINT_COST };
+  }
+
+  // Blast-radius ESTIMATE from the segment rule. Flagsmith remains the source of truth once applied
+  // (a local estimate can differ, e.g. numeric edge cases), so the UI labels it as an estimate.
+  preview(mId, a) {
+    const m = this.missions[mId];
+    const snap = (this.cache[mId] && this.cache[mId].snapshot) || null;
+    let affected;
+    if (a.type === 'set_flag') affected = m.population;
+    else {
+      const seg = m.segments.find((x) => x.name === a.segment);
+      affected = m.population.filter((p) => seg.conditions.every((c) => SEG_OPS[c.operator] && p.traits[c.property] !== undefined && SEG_OPS[c.operator](p.traits[c.property], c.value)));
+    }
+    const failing = new Set(snap ? snap.crew.filter((c) => c.failing).map((c) => c.id) : []);
+    return {
+      estimate: true, scope: a.type === 'set_flag' ? 'everyone' : `segment "${a.segment}"`,
+      count: affected.length, total: m.population.length,
+      crew: affected.map((p) => ({ id: p.id, label: p.label, failing: failing.has(p.id) })),
+      rescues: affected.filter((p) => failing.has(p.id)).length,
+      collateral: affected.filter((p) => !failing.has(p.id)).length,
+    };
   }
 
   // Postmortem built ONLY from what was actually recorded in the audit log and verified result.
@@ -264,8 +313,8 @@ class Engine {
     return {
       mission: { id: m.id, title: m.title, ship: m.ship, briefing: m.briefing, timeLimitSec: m.timeLimitSec },
       status: run.status, elapsed: Math.round(elapsed), remaining: Math.max(0, m.timeLimitSec - Math.round(elapsed)),
-      systems, crew: snap.crew.map((x) => ({ id: x.id, label: x.label, traits: x.traits, flags: x.flags, failing: x.failing, failures: x.failures })),
-      affected: snap.affected, total: snap.crew.length, log: run.log.slice(-30), result: run.result,
+      systems, crew: snap.crew.map((x) => ({ id: x.id, label: x.label, traits: x.traits, flags: x.flags, failing: x.failing, protected: x.protected, failures: x.failures })),
+      affected: snap.affected, total: snap.crew.length, hints: { used: run.hintsUsed, total: this.hintsFor(m).length, cost: HINT_COST }, log: run.log.slice(-30), result: run.result,
     };
   }
 }

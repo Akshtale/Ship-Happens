@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Experiment — SHIP HAPPENS</title>
+<meta name="description" content="A real Flagsmith experiment: does a coach overlay help players diagnose an incident?">
+<meta name="theme-color" content="#05080a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/experiment.css">
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+<main class="xp">
+  <p class="mono-caps"><a href="./">← Back to the ship</a></p>
+  <h1 class="xp-title">Experiment</h1>
+  <p id="hypothesis" class="xp-hyp">Loading…</p>
+  <div class="honesty" role="note">
+    <b>Read this first.</b> Assignment, exposure tracking and every statistic below are produced by <b>self-hosted Flagsmith</b>.
+    The traffic in this demo is <b>simulated bots</b> with conversion rates we programmed, so the result shows the pipeline works —
+    it is not a finding about real people. Real players are counted separately and are tagged in event metadata.
+  </div>
+  <div class="xp-actions"><button class="btn small" id="refresh" type="button">Refresh results</button><a class="btn small ghost" href="http://localhost:8000" target="_blank" rel="noopener noreferrer">Open in Flagsmith ↗</a><span id="asof" class="dim"></span></div>
+  <section id="cards" class="xp-cards" aria-live="polite"></section>
+  <section class="panel xp-how">
+    <h2 class="panel-title">How it is wired</h2>
+    <ol>
+      <li>A <b>multivariate flag</b> <code>briefing_style</code> (<code>control</code> / <code>coach</code>, 50/50) is evaluated by Flagsmith per player identity.</li>
+      <li>The bridge, acting as a server-side SDK, sends <code>$flag_exposure</code> and conversion events to <code>POST /api/v1/events</code>.</li>
+      <li>Events are stored in Flagsmith's own PostgreSQL (<code>EXPERIMENTATION_ENABLED</code>) and Flagsmith computes the results.</li>
+    </ol>
+  </section>
+</main>
+<script type="module" src="js/experiment.js"></script>
+</body>
+</html>

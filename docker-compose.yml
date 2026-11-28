@@ -1,9 +1,11 @@
-# SHIP HAPPENS - self-hosted Flagsmith + mission control
+# SHIP HAPPENS — self-hosted Flagsmith + game bridge.
+# Everything is bound to 127.0.0.1: the demo credentials below never leave your machine.
+# Override any value with a .env file (see .env.example).
 services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_PASSWORD: password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
       POSTGRES_DB: flagsmith
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -12,33 +14,55 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
   flagsmith:
-    image: flagsmith/flagsmith:latest
+    image: flagsmith/flagsmith:2.295.2          # pinned; bump deliberately
     environment:
-      DATABASE_URL: postgresql://postgres:password@db:5432/flagsmith
-      DJANGO_ALLOWED_HOSTS: "*"
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-password}@db:5432/flagsmith
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,flagsmith"
       ENVIRONMENT: production
-      ALLOW_REGISTRATION_WITHOUT_INVITE: "True"
-      PREVENT_SIGNUP: "False"
-      DJANGO_SECRET_KEY: ship-happens-demo-only-not-a-secret
+      ALLOW_REGISTRATION_WITHOUT_INVITE: "True"   # lets the bridge create the demo admin on first boot
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-ship-happens-demo-only-change-me}
+      EXPERIMENTATION_ENABLED: "True"             # unlocks Flagsmith experiments (Postgres warehouse)
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/liveness', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 40
+    restart: unless-stopped
 
   bridge:
     build: .
     environment:
       FLAGSMITH_URL: http://flagsmith:8000
       PORT: 3000
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-captain@ship.happens}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Str0ng-Passw0rd!}
+      RATE_LIMIT_WRITE: ${RATE_LIMIT_WRITE:-120}
+      ENABLE_CLI_ENV: ${ENABLE_CLI_ENV:-1}        # set 0 to stop the bridge handing out a CLI key
     volumes:
-      - ./missions:/app/missions   # drop your own scenario JSON here; Director-generated ones land here too
+      - ./missions:/app/missions                  # drop your own scenario JSON here
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
-      - flagsmith
+      flagsmith:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>r.json()).then(j=>process.exit(j.ready?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 60
+    restart: unless-stopped
 
 volumes:
   pgdata:

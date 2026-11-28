@@ -30,7 +30,7 @@ async function http(method, path, { body, headers = {}, ok404 = false } = {}) {
 }
 
 class Flagsmith {
-  constructor() { this.token = null; this.envKey = null; this.envId = null; this.projectId = null; }
+  constructor() { this.token = null; }
 
   async waitUntilReady(timeoutMs = 180000) {
     const t0 = Date.now();
@@ -60,9 +60,9 @@ class Flagsmith {
   }
 
   // ---- SDK-side (client) evaluation: this is what the simulated ship's crew "runs" ----
-  async evaluateIdentity(identifier, traits) {
+  async evaluateIdentity(envKey, identifier, traits) {
     const r = await http('POST', '/api/v1/identities/', {
-      headers: { 'X-Environment-Key': this.envKey },
+      headers: { 'X-Environment-Key': envKey },
       body: { identifier, traits: Object.entries(traits).map(([k, v]) => ({ trait_key: k, trait_value: v })) },
     });
     const flags = {};
@@ -72,11 +72,9 @@ class Flagsmith {
     return flags;
   }
 
-  async environmentFlags() {
-    const r = await http('GET', '/api/v1/flags/', { headers: { 'X-Environment-Key': this.envKey } });
-    const flags = {};
-    for (const f of r) flags[f.feature.name] = { enabled: f.enabled, value: f.feature_state_value };
-    return flags;
+  // Server-side SDK event ingestion (experiments). Same path the Flagsmith ingestion server uses.
+  sendEvents(envKey, events) {
+    return http('POST', '/api/v1/events', { headers: { 'X-Environment-Key': envKey }, body: { events } });
   }
 }
 

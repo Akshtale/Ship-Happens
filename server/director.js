@@ -3,6 +3,7 @@
 // Deterministic templates (seeded RNG) — no LLM required, so every run is reproducible.
 const fs = require('fs');
 const path = require('path');
+const { HttpError } = require('./validate');
 
 const TEMPLATES = [
   { key: 'warp', ship: 'SS GALAXY', unit: 'engineer', feature: 'warp_coil_v2', trait: 'coil_rev', op: 'lt', thresholds: [2, 3, 4], range: [1, 6],
@@ -69,7 +70,7 @@ class Director {
   }
 
   async approve(planId, approver = 'engineer') {
-    const m = this.plans[planId]; if (!m) throw Object.assign(new Error('Unknown plan'), { status: 404 });
+    const m = this.plans[planId]; if (!m) throw new HttpError(404, 'Unknown plan');
     this.engine.missions[m.id] = m;
     await this.engine.provision(m);
     // self-check: the mission must start broken, and the intended fix must verifiably yield S
@@ -79,7 +80,7 @@ class Director {
     const grade = this.engine.runs[m.id].result && this.engine.runs[m.id].result.grade;
     await this.engine.provision(m); // back to the broken starting state
     const ok = broken > 0 && fix.affectedAfter === 0 && grade === 'S';
-    if (!ok) { delete this.engine.missions[m.id]; throw Object.assign(new Error(`Self-check failed (broken=${broken}, after=${fix.affectedAfter}, grade=${grade}); mission discarded`), { status: 500 }); }
+    if (!ok) { delete this.engine.missions[m.id]; throw new HttpError(500, `Self-check failed (broken=${broken}, after=${fix.affectedAfter}, grade=${grade}); mission discarded`); }
     try { fs.writeFileSync(path.join(this.engine.missionsDir, 'director-' + m.id + '.json'), JSON.stringify(m, null, 2)); } catch { /* read-only fs is fine */ }
     delete this.plans[planId];
     return { missionId: m.id, approvedBy: approver, selfCheck: { startedBroken: broken, afterFix: fix.affectedAfter, grade }, verified: true };
