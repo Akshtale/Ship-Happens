@@ -2,6 +2,7 @@
   "id": "checkout-meltdown",
   "title": "The Checkout Meltdown",
   "ship": "SHOPLY.COM",
+  "scene": "commerce",
   "difficulty": 1,
   "timeLimitSec": 300,
   "briefing": [

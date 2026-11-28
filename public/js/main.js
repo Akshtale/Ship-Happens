@@ -6,6 +6,7 @@ import { renderSystems, renderCrew, renderInspector, renderLog, renderConsole, r
 import { createCoach } from './coach.js';
 
 const EXPERIMENT_MISSION = 'oxygen-crisis';
+let stateVersion = 0;
 const state = { mission: null, snap: null, console: null, sel: null, seenFailing: false, proposed: false, lastStatus: null, pending: null, poll: null, variant: 'control', diagnosedSent: false };
 const coach = createCoach();
 
@@ -63,12 +64,22 @@ async function showTitle() {
   $$('.mission-card[data-id]', box).forEach((b) => (b.onclick = () => enter(b.dataset.id)));
   $('#director').onclick = proposeIncident;
   const q = new URLSearchParams(location.search).get('mission');
-  if (q && missions.some((m) => m.id === q)) enter(q);
+  if (q && missions.some((m) => m.id === q)) { history.replaceState(null, '', location.pathname); enter(q); } // deep link is consumed once
 }
 
 /* ---------------- game ---------------- */
+const SCENES = {
+  space: { systems: 'Vessel systems', crew: 'Crew', inspector: 'Crew inspector', log: "Captain's log" },
+  commerce: { systems: 'Checkout pipeline', crew: 'Customers', inspector: 'Customer inspector', log: 'Incident log' },
+};
+function applyScene(scene) {
+  const t = SCENES[scene] || SCENES.space;
+  for (const el of document.querySelectorAll('[data-lbl]')) el.textContent = t[el.dataset.lbl];
+}
+
 async function enter(id) {
   beep(660, 0.08);
+  stateVersion += 1; clearInterval(state.poll); // drop any in-flight poll from the previous mission
   state.mission = id; state.sel = null; state.seenFailing = false; state.proposed = false; state.diagnosedSent = false;
   $('#title').hidden = true; $('#game').hidden = false;
   state.variant = 'control';
@@ -78,16 +89,23 @@ async function enter(id) {
   state.snap = await api('POST', `/missions/${id}/start`, { player: player() });
   state.lastStatus = 'running';
   $('#missionName').textContent = `${state.snap.mission.ship} · ${state.snap.mission.title}`;
+  applyScene(state.snap.mission.scene);
   $('#envName').textContent = id;
-  $('#objective').textContent = 'Find what the failing crew share, then fix it with the smallest blast radius.';
+  $('#objective').textContent = state.snap.mission.scene === 'commerce' ? 'Find what the failing customers share, then fix it with the smallest blast radius.' : 'Find what the failing crew share, then fix it with the smallest blast radius.';
   coach.start(id === EXPERIMENT_MISSION && state.variant === 'coach');
   render(); await loadConsole();
   clearInterval(state.poll); state.poll = setInterval(refresh, 1000);
   announce(`Mission started. ${state.snap.affected} of ${state.snap.total} crew affected.`);
 }
 
+// A poll that was already in flight when an action completed can return STALE state after the action's fresh state.
+// Without this guard the status flips resolved -> running -> resolved and the debrief opens a second time.
 async function refresh() {
-  try { state.snap = await api('GET', `/missions/${state.mission}/state`); } catch { return; }
+  const v = ++stateVersion;
+  let next;
+  try { next = await api('GET', `/missions/${state.mission}/state`); } catch { return; }
+  if (v !== stateVersion) return; // superseded by a newer response or an applied action
+  state.snap = next;
   render(); onStatus();
 }
 
@@ -114,7 +132,7 @@ function render() {
   if (alert && !document.body.classList.contains('red-alert')) alarm();
   document.body.classList.toggle('red-alert', alert);
 
-  const ship = renderShip(s.systems);
+  const ship = renderShip(s.systems, s.mission.scene);
   $('#vessel').dataset.layout = ship.layout;
   setHtml($('#ship'), ship.html);
   renderSystems($('#systems'), s.systems);
@@ -204,7 +222,7 @@ $('#apYes').onclick = async () => {
       dlg.approve.close(); return showTitle();
     }
     const r = await api('POST', `/missions/${state.mission}/actions`, { proposalId: pending.proposalId, approver: 'engineer' });
-    state.snap = r.state; beep(r.affectedAfter < r.affectedBefore ? 784 : 180, 0.2, 'triangle', 0.05);
+    stateVersion++; state.snap = r.state; beep(r.affectedAfter < r.affectedBefore ? 784 : 180, 0.2, 'triangle', 0.05);
     dlg.approve.close(); render(); await loadConsole(); onStatus();
   } catch (e) { dlg.approve.close(); toast(e.message, 'error'); } finally { btn.disabled = false; }
 };
@@ -224,6 +242,15 @@ function showDebrief() {
 }
 $('#dbClose').onclick = () => dlg.debrief.close();
 $('#dbAgain').onclick = async () => { dlg.debrief.close(); await api('POST', `/missions/${state.mission}/reset`, {}); enter(state.mission); };
+$('#dbRec').onclick = async () => {
+  try {
+    const rec = await api('GET', `/missions/${state.mission}/recorder`);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(rec, null, 2)], { type: 'application/json' }));
+    a.download = `flight-recorder-${state.mission}.json`; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { toast(e.message, 'error'); }
+};
 $('#dbPost').onclick = async () => {
   try { $('#pmBody').textContent = await api('GET', `/missions/${state.mission}/postmortem`); dlg.post.showModal(); } catch (e) { toast(e.message, 'error'); }
 };
@@ -244,8 +271,15 @@ syncSound();
 
 function setTab(tab) {
   $('#game').dataset.tab = tab;
-  $$('.tabbar button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  $$('.tabbar button').forEach((b) => { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
 }
+$('.tabbar').addEventListener('keydown', (e) => { // arrow keys / Home / End move between tabs (roving tabindex)
+  const tabs = $$('.tabbar button'); const i = tabs.indexOf(document.activeElement);
+  if (i < 0 || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const n = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  setTab(tabs[n].dataset.tab); tabs[n].focus();
+});
 $$('.tabbar button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
 
 document.addEventListener('keydown', (e) => {

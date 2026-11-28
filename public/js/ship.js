@@ -25,8 +25,8 @@ function renderSchematic(systems) {
 }
 
 /** Returns { html, layout }. Four systems get the kit's vertical schematic; any other count keeps the wide generated ship. */
-export function renderShip(systems) {
-  if (systems.length === ZONES.length) return { html: renderSchematic(systems), layout: 'schematic' };
+export function renderShip(systems, scene = 'space') {
+  if (scene === 'space' && systems.length === ZONES.length) return { html: renderSchematic(systems), layout: 'schematic' };
   return { html: renderWide(systems), layout: 'wide' };
 }
 

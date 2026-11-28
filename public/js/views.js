@@ -40,7 +40,7 @@ export function renderCrew(el, crew, selectedId) {
 
 export function renderInspector(el, crew, selectedId) {
   const c = crew.find((x) => x.id === selectedId);
-  if (!c) { el.className = 'inspector-empty'; return; }
+  if (!c) { el.className = 'inspector-empty'; setHtml(el, 'Select a crew member to see the traits Flagsmith received and exactly how each flag was evaluated for them.'); return; }
   el.className = '';
   setHtml(el, `<div><b>${esc(c.label)}</b> <span class="dim">(${esc(c.id)})</span></div>
     <dl class="kv">${Object.entries(c.traits).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
@@ -72,7 +72,8 @@ export function renderConsole(featuresEl, segmentsEl, data) {
 }
 
 export function renderImpact(p) {
-  const chips = p.crew.map((c) => `<span class="chip ${c.failing ? 'fix' : 'collateral'}">${mark(c.failing ? 'verified' : 'warning')}${esc(c.label)}</span>`).join('');
+  if (p.available === false) return '<p class="fine">No reliable blast-radius estimate is available yet. Flagsmith will decide the outcome once applied.</p>';
+  const chips = p.crew.map((c) => `<span class="chip ${c.rescued ? 'fix' : 'collateral'}">${mark(c.rescued ? 'verified' : 'warning')}${esc(c.label)}</span>`).join('');
   return `<div class="ico-head mono-caps"><img src="assets/brand/ui/blast-radius-light.svg" alt="" width="18" height="18">Blast radius (estimate)</div><div class="impact">
       <div class="rescue"><span class="mono-caps dim">Would rescue</span><output>${p.rescues}</output></div>
       <div class="collateral"><span class="mono-caps dim">Collateral</span><output>${p.collateral}</output></div>

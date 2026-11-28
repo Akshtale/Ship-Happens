@@ -115,6 +115,7 @@ async function api(req, res, url) {
     if (verb === 'state' && m === 'GET') return send(res, 200, await engine.state(id));
     if (verb === 'console' && m === 'GET') return send(res, 200, await engine.console(id));
     if (verb === 'postmortem' && m === 'GET') return send(res, 200, engine.postmortem(id), 'text/markdown; charset=utf-8');
+    if (verb === 'recorder' && m === 'GET') return send(res, 200, await engine.recorder(id));
     if (verb === 'environment' && m === 'GET') return send(res, 200, engine.environmentInfo(id)); // client-side SDK key: public by design
     if (verb === 'start' && m === 'POST') {
       const player = str(body.player, 'player', 40);
@@ -152,9 +153,10 @@ function serveStatic(req, res, url) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
   const ip = req.socket.remoteAddress || '';
   try {
+    let url;
+    try { url = new URL(req.url, 'http://x'); } catch { throw new HttpError(400, 'Bad request URL'); }
     if (!hostAllowed(req)) throw new HttpError(403, 'Host not allowed');
     if (limited(ip, req.method === 'GET' ? 'read' : 'write')) throw new HttpError(429, 'Too many requests');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);

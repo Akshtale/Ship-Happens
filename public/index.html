@@ -55,27 +55,27 @@
   <div class="objective"><b>Objective</b><span id="objective"></span></div>
 
   <div class="layout">
-    <section class="panel col-ship" aria-labelledby="h-ship">
-      <h2 class="panel-title" id="h-ship"><img class="ico" src="assets/brand/ui/reactor-light.svg" alt="" width="20" height="20">Vessel systems</h2>
+    <section class="panel col-ship" id="panel-ship" role="tabpanel" aria-labelledby="tab-ship">
+      <h2 class="panel-title" id="h-ship"><img class="ico" src="assets/brand/ui/reactor-light.svg" alt="" width="20" height="20"><span data-lbl="systems">Vessel systems</span></h2>
       <div id="vessel" class="vessel" data-layout="schematic">
         <div id="ship"></div>
         <div id="systems" class="systems"></div>
       </div>
-      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/crew-light.svg" alt="" width="20" height="20">Crew <small>select to inspect</small></h3>
+      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/crew-light.svg" alt="" width="20" height="20"><span data-lbl="crew">Crew</span> <small>select to inspect</small></h3>
       <div id="crew" class="crew"></div>
     </section>
 
-    <section class="panel col-console" aria-labelledby="h-console">
+    <section class="panel col-console" id="panel-console" role="tabpanel" aria-labelledby="tab-console">
       <h2 class="panel-title" id="h-console"><img class="ico" src="assets/brand/ui/flag-target-light.svg" alt="" width="20" height="20">Flagsmith console <small>live · <b id="envName"></b></small></h2>
       <div id="features"></div>
       <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/blast-radius-light.svg" alt="" width="20" height="20">Segments</h3>
       <div id="segments"></div>
     </section>
 
-    <section class="panel col-inspect" aria-labelledby="h-inspect">
-      <h2 class="panel-title" id="h-inspect"><img class="ico" src="assets/brand/ui/preview-light.svg" alt="" width="20" height="20">Crew inspector</h2>
+    <section class="panel col-inspect" id="panel-inspect" role="tabpanel" aria-labelledby="tab-inspect">
+      <h2 class="panel-title" id="h-inspect"><img class="ico" src="assets/brand/ui/preview-light.svg" alt="" width="20" height="20"><span data-lbl="inspector">Crew inspector</span></h2>
       <div id="inspector" class="inspector-empty">Select a crew member to see the traits Flagsmith received and exactly how each flag was evaluated for them.</div>
-      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/report-light.svg" alt="" width="20" height="20">Captain's log <small>audited</small></h3>
+      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/report-light.svg" alt="" width="20" height="20"><span data-lbl="log">Captain's log</span> <small>audited</small></h3>
       <div id="log" class="log" role="log"></div>
     </section>
   </div>
@@ -83,15 +83,15 @@
   <div id="coach" class="coach" hidden></div>
 
   <nav class="tabbar" role="tablist" aria-label="Panels">
-    <button role="tab" data-tab="ship" aria-selected="true">Ship</button>
-    <button role="tab" data-tab="console" aria-selected="false">Console</button>
-    <button role="tab" data-tab="inspect" aria-selected="false">Inspect</button>
+    <button role="tab" id="tab-ship" aria-controls="panel-ship" data-tab="ship" aria-selected="true" tabindex="0">Ship</button>
+    <button role="tab" id="tab-console" aria-controls="panel-console" data-tab="console" aria-selected="false" tabindex="-1">Console</button>
+    <button role="tab" id="tab-inspect" aria-controls="panel-inspect" data-tab="inspect" aria-selected="false" tabindex="-1">Inspect</button>
   </nav>
 </div>
 
 <dialog id="dlgApprove" aria-labelledby="apTitle">
   <div class="dialog-body">
-    <div class="dialog-kicker mono-caps"><img src="assets/brand/ui/approval-light.svg" alt="" width="18" height="18">Change requires human approval</div>
+    <div class="dialog-kicker mono-caps"><img src="assets/brand/ui/approval-light.svg" alt="" width="18" height="18">Review and confirm this change</div>
     <h2 id="apTitle"></h2>
     <pre id="apDiff" class="block"></pre>
     <div id="apImpact"></div>
@@ -116,6 +116,7 @@
     <img class="stripes" src="assets/brand/marks/flight-stripes.svg" alt="" width="128" height="40" aria-hidden="true">
     <div class="dialog-actions">
       <button class="btn ghost" id="dbPost" type="button">Postmortem</button>
+      <button class="btn ghost" id="dbRec" type="button">Flight recorder</button>
       <button class="btn ghost" id="dbClose" type="button">Review console</button>
       <button class="btn primary" id="dbAgain" type="button">Play again</button>
     </div>

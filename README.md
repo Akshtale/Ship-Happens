@@ -7,13 +7,13 @@ An incident-response escape room where every disaster is a real feature-flag pro
 
 A new feature shipped. It works for most people. For a specific group it is killing the ship (or the checkout, or the stream). You get the Flagsmith console, a clock and an approval gate. Find the segment, ship the smallest fix, and the simulation only recovers if **Flagsmith itself** says every identity is healthy.
 
-> Built for the WeMakeDevs × Flagsmith *Toggle Wars* hackathon. Primary target: **Track 03** (build on open-source Flagsmith). Also enters Track 01, Track 02 (Director component) and Track 04 (agent skill). See [what each track covers, honestly](#tracks--what-is-and-is-not-claimed).
+> Built for the WeMakeDevs × Flagsmith *Toggle Wars* hackathon. Primary target: **Track 03** (build on open-source Flagsmith). Also enters Track 01 (experiment), Track 02 (deterministic Chaos Director and agent-compatible CLI tooling, **not** an LLM agent) and Track 04 (agent skill). See [what each track covers, honestly](#tracks--what-is-and-is-not-claimed).
 
 | | |
 |---|---|
-| ▶ **Demo trailer** | 2:20 picture-locked cut built from real captures: cue sheet [`docs/trailer/CUE_SHEET.md`](docs/trailer/CUE_SHEET.md), conformed voiceover [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt), subtitles [`docs/trailer/ship-happens-trailer.srt`](docs/trailer/ship-happens-trailer.srt). Rebuild with `scripts/trailer/make-trailer.js` |
+| ▶ **Demo trailer** | 2:05, built from real captures: dialogue [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt), cue sheet [`docs/trailer/CUE_SHEET.md`](docs/trailer/CUE_SHEET.md). Rebuild with `scripts/trailer/` (see below) |
 | 🧪 **Flagsmith experiment screenshots** | [`docs/screenshots/`](docs/screenshots) (taken from the real Flagsmith dashboard) |
-| ✅ **Tests** | 32 tests: 27 end-to-end against live Flagsmith + 5 unit (`npm test`) |
+| ✅ **Tests** | 44 tests: 33 end-to-end against live Flagsmith + 11 unit (`npm test`) |
 
 ## Run it (one command)
 
@@ -53,6 +53,19 @@ What you practise for real: reading **segment rules**, understanding **why an id
 
 Extras: **blast-radius preview** before you approve (clearly labelled an *estimate*; Flagsmith decides the real outcome), **progressive hints** that cost points, a **postmortem generated from the audit log**, keyboard shortcuts, sound toggle, reduced-motion support, and a mobile layout.
 
+## Why the surgical fix matters (real output)
+
+`node scripts/compare-paths.js` runs the same incident twice against live Flagsmith. Every outcome is verified by re-evaluating each identity:
+
+| Path | Grade | Score | Healthy users who lost the upgrade |
+|---|---|---|---|
+| Global rollback | **B** | 579 | 7 |
+| Targeted segment override | **S** | 999 | 0 |
+
+(`oxygen-crisis`; `checkout-meltdown` gives B/819/3 vs S/999/0. Scores vary slightly with elapsed time.) The grade also drops if you needlessly change an unrelated flag.
+
+After a mission, **Flight recorder** in the debrief downloads a JSON incident record (initial and final Flagsmith evaluations, the audited change, the verified result). It is not cryptographically signed.
+
 ## Reusable scenario engine
 
 Missions are plain JSON in [`missions/`](missions/). Drop one in and it is provisioned into Flagsmith automatically (features, segments, a dedicated environment, identities). Provisioning is idempotent and doubles as *reset*.
@@ -70,10 +83,10 @@ Included: **The Oxygen Crisis** (spaceship) and **The Checkout Meltdown** (no sp
 
 | Track | What we built | Honest scope |
 |---|---|---|
-| **03 Build on OSS Flagsmith** (primary) | Self-hosted stack via Docker Compose, scenario engine, control-room UI, CLI credential endpoint, tests, CI | One shared run per mission; no auth. This is a local trainer |
+| **03 Build on OSS Flagsmith** (primary) | Self-hosted stack via Docker Compose, scenario engine, control-room UI, container-only CLI credential bootstrap, tests, CI | One shared run per mission; no auth. This is a local trainer |
 | **01 Test something real** | A real Flagsmith experiment (below) with screenshots from Flagsmith's own dashboard | **Traffic is simulated bots** with conversion rates *we programmed*. It proves the pipeline, not a finding about humans. Real players are tagged separately |
 | **04 Agent skills** | [`skill/flagsmith-incident-triage`](skill/flagsmith-incident-triage/SKILL.md): CLI-only triage with an approval gate and verification | The token figure from our script is a **proxy** (see below). The form needs the real count from *your* agent run |
-| **02 AI agents** | The Chaos Director + skill workflow | **Weakest claim.** The Director is deterministic and template-driven: **not an LLM**. It does propose → human approval → provision → self-verify. Decide whether that fits the track |
+| **02 AI agents** | The Chaos Director + CLI skill as agent-compatible tooling | **Honest positioning:** the track asks for an agent or tool that works with Flagsmith for you, and does not require an LLM. The Director is deterministic and template-driven (**not an LLM, not autonomous AI**): it proposes → waits for human approval → provisions in Flagsmith → proves the mission solvable. A weaker entry than a demonstrated LLM agent |
 
 ### Track 01: the experiment, end to end
 
@@ -101,24 +114,31 @@ AUTO_APPROVE=1 skill/flagsmith-incident-triage/scripts/demo-run.sh
 
 ~800 chars ÷ 4 ≈ 200 is a **proxy**, not a model token count. For the submission form, run your own agent with the skill and record the count it reports, together with the agent and model.
 
+**Real agent run (Claude Code, human approval):** [`docs/agent-run/transcript.md`](docs/agent-run/transcript.md) records the skill driven by a real coding agent that investigated, **stopped for an interactive human approval of the exact command**, applied, verified by evaluation (game: resolved, S) and executed the rollback. **Token count: not measured**, since the agent cannot read its own usage. The CLI-output-chars figure above is only a proxy.
+
 ### Chaos Director
 
 The `🎲 Chaos Director` card generates a **new** incident from seeded templates (warp drive, streaming, banking). It shows exactly what it will create, waits for approval, provisions it in Flagsmith, then **proves the mission is solvable**: it starts broken, and applying the surgical fix itself must yield grade S, otherwise the mission is discarded. Every approved incident adds a few decoy features to the shared training project.
 
 ## The demo trailer
 
-The 2:20 trailer is not edited by hand: every shot is captured from the running app or the real Flagsmith dashboard by [`scripts/trailer/make-trailer.js`](scripts/trailer/make-trailer.js) (Playwright, 1080p/30fps). Each take is trimmed to the exact frame, captions are burned in from the same cue data as the SRT, and nothing on screen is a mock-up: counts, grades and evaluations are whatever that run rendered. The footage is silent; voice, music and SFX are added in the edit following the cue sheet.
+The 2:05 trailer is not edited by hand. Every shot is captured from the running app or the real Flagsmith dashboard by [`scripts/trailer/make-trailer.js`](scripts/trailer/make-trailer.js) (Playwright, 1080p/30fps). Each take is trimmed to the exact frame; nothing on screen is a mock-up: counts, grades and evaluations are read from the app, and the side-by-side panels are the app's own rendered inspectors.
+
+Three characters share the dialogue (MISSION CONTROL, SHIP COMPUTER, THE ENGINEER); every technical line is checked against what the app does, and two lines of the originally supplied script were corrected because they overstated it (see the header of [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt)).
 
 ```bash
-NODE_PATH=$(npm root -g) STUB_FLAGSMITH_UI_FLAGS=1 node scripts/trailer/make-trailer.js   # all takes -> docs/trailer/build/ (git-ignored)
-node scripts/trailer/make-docs.js                                                          # SRT, cue sheet, voiceover
+NODE_PATH=$(npm root -g) STUB_FLAGSMITH_UI_FLAGS=1 node scripts/trailer/make-trailer.js   # picture: all takes -> docs/trailer/build/ (git-ignored)
+python3 scripts/trailer/synth-audio.py                                                    # original music bed + SFX (no samples, no licences)
+python3 scripts/trailer/make-voices.py --engine kokoro                                    # or --engine elevenlabs: one file per dialogue line (run on your machine)
+node scripts/trailer/mix-audio.js                                                         # duck, master to -14 LUFS, build clean + captioned cuts and the SRT
+node scripts/trailer/make-docs.js                                                         # dialogue script + cue sheet
 ```
 
-Two lines of the supplied voiceover were corrected because they overstated the app (before the fix both crew members evaluate identically; the blast-radius preview is an estimate). See the header of [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt).
+Without voice files the mixer still produces a music-and-SFX cut, lists exactly which lines are missing, writes an *estimated* SRT, and refuses to burn captions that would be timed to guesses. `make-voices.py` was written against Kokoro's and ElevenLabs' documented APIs but could not be run where the trailer was built, so it is untested.
 
 ## Tests, security, supply chain
 
-- `npm test`: 32 tests: Flagsmith-driven outcomes, grading, validation, hints, Director self-check, postmortem, experiment assignment and variant key, plus the security regressions below. CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- `npm test`: 44 tests: Flagsmith-driven outcomes, grading, validation, hints, Director self-check, postmortem, experiment assignment and variant key, plus the security regressions below. CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 - Hardening (details and history in [`SECURITY.md`](SECURITY.md)): **server-issued single-use approvals** (the applied action is the stored one), **Host allow-list against DNS rebinding**, **no HTTP endpoint returns a credential** (master keys are minted by `docker compose exec … cli-env.js` and rotated), strict CSP, whitelist validation, body and rate limits, non-root read-only container, loopback-only ports. An earlier revision had a master-key endpoint and a client-asserted approval flag; a security review caught it and both were removed, with tests that attack them.
 - Zero npm runtime dependencies; vendored OFL fonts and pinned images are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md). Dependabot watches the images.
 
@@ -126,13 +146,13 @@ Two lines of the supplied voiceover were corrected because they overstated the a
 
 ```
 docker-compose.yml        Postgres + flagsmith/flagsmith:2.295.2 + bridge
-server/                   flagsmith client, engine, director, experiment, validation, HTTP
+server/                   flagsmith client, engine, director, experiment, approvals, validation, HTTP, cli-env
 missions/*.json           scenarios
 public/                   control-room UI (ES modules, vanilla CSS/SVG, vendored fonts)
 skill/                    Agent Skill + runnable demo
-scripts/                  simulate-players, capture screenshots, record demo
-test/e2e.test.js          proves the simulation is driven by real Flagsmith state
-docs/                     demo video, screenshots, narration script
+scripts/                  simulate-players, compare-paths, verify-reset, capture screenshots, trailer/ (picture + audio pipeline)
+test/                     e2e (real Flagsmith state, security regressions) and unit tests
+docs/                     Flagsmith experiment screenshots, trailer dialogue + cue sheet
 ```
 
 ## Flagsmith feedback gathered while building
@@ -151,6 +171,6 @@ Things that cost us time, in case they help the team:
 
 ## Known limitations
 
-2D control room (no 3D); one shared run per mission and no authentication (a local trainer, not a service); no hosted demo (Docker only); the Director is template-driven; the experiment's traffic is simulated.
+2D control room (no 3D); the "approval" is a UI-confirmed, single-use, action-bound ticket issued by the server, **not** independent authentication of a person (this is a localhost trainer); reset restores enabled state, values, segment overrides, identity overrides and segment rules (checked live by `scripts/verify-reset.js`); generated Director incidents persist only if `missions/` is writable (the response says so); the blast-radius figure is a local estimate and Flagsmith verifies the real outcome; one shared run per mission and no authentication (a local trainer, not a service); no hosted demo (Docker only); the Director is template-driven; the experiment's traffic is simulated.
 
 MIT licensed.

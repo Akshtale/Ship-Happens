@@ -137,6 +137,28 @@ test('a proposal carries a blast-radius estimate and changes nothing', async () 
   assert.equal((await api('GET', '/missions/oxygen-crisis/state')).body.affected, 5);
 });
 
+test('preview is computed from the proposed change, not just segment membership', async () => {
+  const pv = async (b) => (await api('POST', '/missions/oxygen-crisis/proposals', b)).body.preview;
+  const unrelated = await pv({ type: 'segment_override', feature: 'reactor_autotune', segment: 'legacy-suits', enabled: false });
+  assert.equal(unrelated.rescues, 0, 'an unrelated flag rescues nobody');
+  const harmful = await pv({ type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: true });
+  assert.equal(harmful.rescues, 0, 'enabling the harmful flag rescues nobody');
+  const rollback = await pv({ type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false });
+  assert.equal(rollback.rescues, 5);
+  assert.equal(rollback.collateral, 7);
+});
+
+test('a malformed request URL returns 400 and the server stays up', async () => {
+  const net = require('node:net');
+  const u = new URL(BASE);
+  const raw = await new Promise((resolve) => {
+    const s = net.connect(Number(u.port), u.hostname, () => s.write(`GET //[ HTTP/1.1\r\nHost: ${u.host}\r\nConnection: close\r\n\r\n`));
+    let d = ''; s.on('data', (x) => { d += x; }); s.on('close', () => resolve(d)); s.on('error', () => resolve(d));
+  });
+  assert.ok(/^HTTP\/1\.1 400/.test(raw) || raw === '', 'rejected, not crashed');
+  assert.equal((await api('GET', '/health')).status, 200);
+});
+
 test('hints cost points and are capped', async () => {
   await api('POST', '/missions/oxygen-crisis/reset');
   await api('POST', '/missions/oxygen-crisis/start', {});
@@ -262,4 +284,37 @@ test('removing an override that does not exist is refused and is not logged or s
   const s = (await api('GET', '/missions/oxygen-crisis/state')).body;
   assert.equal(s.log.filter((l) => l.kind === 'change').length, 0, 'no phantom change in the audit log');
   assert.equal(s.affected, 5);
+});
+
+test('grading penalises damage to unrelated flags, not just the mission benefit', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset'); await api('POST', '/missions/oxygen-crisis/start', {});
+  const act = async (b) => { const p = (await api('POST', '/missions/oxygen-crisis/proposals', b)).body; return api('POST', '/missions/oxygen-crisis/actions', { proposalId: p.proposalId }); };
+  assert.equal((await act({ type: 'set_flag', feature: 'reactor_autotune', enabled: false })).status, 200); // unrelated, needlessly destructive
+  const r = await act({ type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false });
+  assert.equal(r.body.state.status, 'resolved');
+  assert.equal(r.body.state.result.collateral, 0, 'the oxygen upgrade itself is preserved');
+  assert.ok(r.body.state.result.unrelated > 0);
+  assert.equal(r.body.state.result.grade, 'B', 'S requires leaving unrelated flags alone');
+  await api('POST', '/missions/oxygen-crisis/reset');
+});
+
+test('the checkout mission declares a commerce scene; reset restores the surgical-fix path afterwards', async () => {
+  await api('POST', '/missions/checkout-meltdown/reset');
+  const s = (await api('POST', '/missions/checkout-meltdown/start', {})).body;
+  assert.equal(s.mission.scene, 'commerce');
+  assert.equal((await api('POST', '/missions/oxygen-crisis/start', {})).body.mission.scene, 'space');
+});
+
+test('flight recorder: initial and final evaluations, the audited change and the verified result', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset'); await api('POST', '/missions/oxygen-crisis/start', {});
+  const p = (await api('POST', '/missions/oxygen-crisis/proposals', { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false })).body;
+  await api('POST', '/missions/oxygen-crisis/actions', { proposalId: p.proposalId });
+  const rec = (await api('GET', '/missions/oxygen-crisis/recorder')).body;
+  assert.equal(rec.schema, 'ship-happens/flight-recorder@1');
+  assert.equal(rec.initialEvaluations.filter((c) => c.failing).length, 5);
+  assert.equal(rec.finalEvaluations.filter((c) => c.failing).length, 0);
+  assert.equal(rec.changes.length, 1);
+  assert.equal(rec.result.grade, 'S');
+  assert.doesNotMatch(JSON.stringify(rec), /api_key|envKey|token/i, 'no credentials in the record');
+  await api('POST', '/missions/oxygen-crisis/reset');
 });

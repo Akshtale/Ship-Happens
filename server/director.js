@@ -61,29 +61,41 @@ class Director {
   constructor(engine) { this.engine = engine; this.plans = {}; }
 
   propose(seed) {
+    const now = Date.now();
+    for (const [k, v] of Object.entries(this.plans)) if (now - v.proposedAt > 15 * 60 * 1000) delete this.plans[k]; // plans expire
+    if (Object.keys(this.plans).length >= 20) throw new HttpError(429, 'Too many pending plans: approve or wait for them to expire');
     const mission = generate(seed);
     const affected = mission.population.filter((p) => p.traits[mission.failures[0].identity.trait] < mission.failures[0].identity.value).length;
     const id = 'plan_' + mission.id;
-    this.plans[id] = mission;
+    mission.proposedAt = now; this.plans[id] = mission;
     return { planId: id, requiresApproval: true, summary: { id: mission.id, title: mission.title, ship: mission.ship, features: mission.features.length, segments: mission.segments.length, population: mission.population.length, expectedAffected: affected, briefing: mission.briefing },
       willDo: ['Create 3 features and 3 segments in the Flagsmith training project', `Create environment "${mission.id}"`, 'Dry-run the surgical fix to prove the mission is solvable, then reset it'] };
   }
 
   async approve(planId, approver = 'engineer') {
     const m = this.plans[planId]; if (!m) throw new HttpError(404, 'Unknown plan');
+    if (this.engine.missions[m.id] && !this.engine.missions[m.id].generatedBy) throw new HttpError(409, 'A built-in mission already uses this id');
+    delete m.proposedAt;
     this.engine.missions[m.id] = m;
-    await this.engine.provision(m);
-    // self-check: the mission must start broken, and the intended fix must verifiably yield S
-    await this.engine.start(m.id, 'director-selfcheck');
-    const broken = (await this.engine.snapshot(m.id, true)).affected;
-    const fix = await this.engine.apply(m.id, { type: 'segment_override', ...m.solution, approver: 'director-selfcheck' });
-    const grade = this.engine.runs[m.id].result && this.engine.runs[m.id].result.grade;
-    await this.engine.provision(m); // back to the broken starting state
-    const ok = broken > 0 && fix.affectedAfter === 0 && grade === 'S';
-    if (!ok) { await this.engine.forget(m.id); throw new HttpError(500, `Self-check failed (broken=${broken}, after=${fix.affectedAfter}, grade=${grade}); mission discarded`); }
-    try { fs.writeFileSync(path.join(this.engine.missionsDir, 'director-' + m.id + '.json'), JSON.stringify(m, null, 2)); } catch { /* read-only fs is fine */ }
-    delete this.plans[planId];
-    return { missionId: m.id, approvedBy: approver, selfCheck: { startedBroken: broken, afterFix: fix.affectedAfter, grade }, verified: true };
+    try {
+      await this.engine.provision(m);
+      // self-check: the mission must start broken, and the intended fix must verifiably yield S
+      await this.engine.start(m.id, 'director-selfcheck');
+      const broken = (await this.engine.snapshot(m.id, true)).affected;
+      const fix = await this.engine.apply(m.id, { type: 'segment_override', ...m.solution, approver: 'director-selfcheck' });
+      const grade = this.engine.runs[m.id].result && this.engine.runs[m.id].result.grade;
+      await this.engine.provision(m); // back to the broken starting state
+      const ok = broken > 0 && fix.affectedAfter === 0 && grade === 'S';
+      if (!ok) throw new HttpError(500, `Self-check failed (broken=${broken}, after=${fix.affectedAfter}, grade=${grade}); mission discarded`);
+      let persisted = true;
+      try { fs.writeFileSync(path.join(this.engine.missionsDir, 'director-' + m.id + '.json'), JSON.stringify(m, null, 2)); } catch { persisted = false; }
+      delete this.plans[planId];
+      return { missionId: m.id, approvedBy: approver, selfCheck: { startedBroken: broken, afterFix: fix.affectedAfter, grade }, verified: true, persisted, note: persisted ? undefined : 'Session-only: the missions folder is not writable, so this incident disappears when the bridge restarts.' };
+    } catch (e) {
+      await this.engine.forget(m.id).catch(() => {}); // every failure path cleans up what was provisioned
+      delete this.plans[planId];
+      throw e;
+    }
   }
 }
 

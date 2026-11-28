@@ -101,28 +101,33 @@ class Experiment {
     if (!player) return { variant: CONTROL, experiment: false };
     const flags = await this.fs.evaluateIdentity(this.ctx.envKey, player, {});
     const variant = flags[FEATURE] && flags[FEATURE].value === VARIANT ? VARIANT : CONTROL;
-    const key = 'exp:' + player;
-    if (!this.seen.has(key)) {
-      this.seen.add(key);
-      this.tally[simulated ? 'simulated' : 'real'][variant] += 1;
-      this.variants = this.variants || new Map();
-      this.variants.set(player, variant);
-      await this.fs.sendEvents(this.ctx.envKey, [{ event: '$flag_exposure', feature_name: FEATURE, identifier: player, timestamp: Date.now(), value: variant, metadata: { simulated } }]);
-    } else if (this.variants && this.variants.has(player)) {
-      return { variant: this.variants.get(player), experiment: true };
-    }
+    this.variants = this.variants || new Map();
+    if (this.variants.has(player)) return { variant: this.variants.get(player), experiment: true };
+    // delivered only counts once Flagsmith accepted the event; a failed send can be retried by the next assign
+    const sent = await this.once('exp:' + player, () => this.fs.sendEvents(this.ctx.envKey, [{ event: '$flag_exposure', feature_name: FEATURE, identifier: player, timestamp: Date.now(), value: variant, metadata: { simulated } }]));
+    if (sent === 'duplicate') return { variant: this.variants.get(player) || variant, experiment: true };
+    this.tally[simulated ? 'simulated' : 'real'][variant] += 1;
+    this.variants.set(player, variant);
     return { variant, experiment: true };
   }
 
+  /** Run `send` at most once per key: concurrent callers wait, failures are not remembered, successes are. */
+  async once(key, send) {
+    this.inflight = this.inflight || new Map();
+    if (this.seen.has(key)) return 'duplicate';
+    if (this.inflight.has(key)) { await this.inflight.get(key).catch(() => {}); return this.seen.has(key) ? 'duplicate' : this.once(key, send); }
+    const p = Promise.resolve().then(send);
+    this.inflight.set(key, p);
+    try { await p; this.seen.add(key); return 'sent'; } finally { this.inflight.delete(key); }
+  }
+
   /** Record a conversion event once per player (only for players who were exposed). */
-  record(player, event) {
+  async record(player, event) {
     if (!this.ready || !EVENTS.includes(event)) return { accepted: false, reason: 'unavailable' };
     // exposure lives in this process's memory: after a restart the caller must re-assign (first exposure wins in Flagsmith)
     if (!this.variants || !this.variants.has(player)) return { accepted: false, reason: 'not-exposed' };
-    const key = event + ':' + player;
-    if (this.seen.has(key)) return { accepted: false, duplicate: true };
-    this.seen.add(key);
-    return this.fs.sendEvents(this.ctx.envKey, [{ event, feature_name: FEATURE, identifier: player, timestamp: Date.now() }]).then(() => ({ accepted: true }));
+    const r = await this.once(event + ':' + player, () => this.fs.sendEvents(this.ctx.envKey, [{ event, feature_name: FEATURE, identifier: player, timestamp: Date.now() }]));
+    return r === 'duplicate' ? { accepted: false, duplicate: true } : { accepted: true };
   }
 
   /** Flagsmith's own computed results (never computed here). */
