@@ -1,0 +1,43 @@
+# SHIP HAPPENS - self-hosted Flagsmith + mission control
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: flagsmith
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  flagsmith:
+    image: flagsmith/flagsmith:latest
+    environment:
+      DATABASE_URL: postgresql://postgres:password@db:5432/flagsmith
+      DJANGO_ALLOWED_HOSTS: "*"
+      ENVIRONMENT: production
+      ALLOW_REGISTRATION_WITHOUT_INVITE: "True"
+      PREVENT_SIGNUP: "False"
+      MAX_PROJECTS_IN_FREE_PLAN: "20"   # self-hosted free plan defaults to ONE project
+      DJANGO_SECRET_KEY: ship-happens-demo-only-not-a-secret
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  bridge:
+    build: .
+    environment:
+      FLAGSMITH_URL: http://flagsmith:8000
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - flagsmith
+
+volumes:
+  pgdata:
