@@ -13,7 +13,7 @@ A new feature shipped. It works for most people. For a specific group it is kill
 |---|---|
 | ▶ **Demo trailer** | 2:05, built from real captures: dialogue [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt), cue sheet [`docs/trailer/CUE_SHEET.md`](docs/trailer/CUE_SHEET.md). Rebuild with `scripts/trailer/` (see below) |
 | 🧪 **Flagsmith experiment screenshots** | [`docs/screenshots/`](docs/screenshots) (taken from the real Flagsmith dashboard) |
-| ✅ **Tests** | 32 tests: 27 end-to-end against live Flagsmith + 5 unit (`npm test`) |
+| ✅ **Tests** | 34 tests: 28 end-to-end against live Flagsmith + 6 unit (`npm test`) |
 
 ## Run it (one command)
 
@@ -70,7 +70,7 @@ Included: **The Oxygen Crisis** (spaceship) and **The Checkout Meltdown** (no sp
 
 | Track | What we built | Honest scope |
 |---|---|---|
-| **03 Build on OSS Flagsmith** (primary) | Self-hosted stack via Docker Compose, scenario engine, control-room UI, CLI credential endpoint, tests, CI | One shared run per mission; no auth. This is a local trainer |
+| **03 Build on OSS Flagsmith** (primary) | Self-hosted stack via Docker Compose, scenario engine, control-room UI, container-only CLI credential bootstrap, tests, CI | One shared run per mission; no auth. This is a local trainer |
 | **01 Test something real** | A real Flagsmith experiment (below) with screenshots from Flagsmith's own dashboard | **Traffic is simulated bots** with conversion rates *we programmed*. It proves the pipeline, not a finding about humans. Real players are tagged separately |
 | **04 Agent skills** | [`skill/flagsmith-incident-triage`](skill/flagsmith-incident-triage/SKILL.md): CLI-only triage with an approval gate and verification | The token figure from our script is a **proxy** (see below). The form needs the real count from *your* agent run |
 | **02 AI agents** | The Chaos Director + skill workflow | **Weakest claim.** The Director is deterministic and template-driven: **not an LLM**. It does propose → human approval → provision → self-verify. Decide whether that fits the track |
@@ -123,7 +123,7 @@ Without voice files the mixer still produces a music-and-SFX cut, lists exactly 
 
 ## Tests, security, supply chain
 
-- `npm test`: 32 tests: Flagsmith-driven outcomes, grading, validation, hints, Director self-check, postmortem, experiment assignment and variant key, plus the security regressions below. CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- `npm test`: 34 tests: Flagsmith-driven outcomes, grading, validation, hints, Director self-check, postmortem, experiment assignment and variant key, plus the security regressions below. CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 - Hardening (details and history in [`SECURITY.md`](SECURITY.md)): **server-issued single-use approvals** (the applied action is the stored one), **Host allow-list against DNS rebinding**, **no HTTP endpoint returns a credential** (master keys are minted by `docker compose exec … cli-env.js` and rotated), strict CSP, whitelist validation, body and rate limits, non-root read-only container, loopback-only ports. An earlier revision had a master-key endpoint and a client-asserted approval flag; a security review caught it and both were removed, with tests that attack them.
 - Zero npm runtime dependencies; vendored OFL fonts and pinned images are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md). Dependabot watches the images.
 
@@ -131,13 +131,13 @@ Without voice files the mixer still produces a music-and-SFX cut, lists exactly 
 
 ```
 docker-compose.yml        Postgres + flagsmith/flagsmith:2.295.2 + bridge
-server/                   flagsmith client, engine, director, experiment, validation, HTTP
+server/                   flagsmith client, engine, director, experiment, approvals, validation, HTTP, cli-env
 missions/*.json           scenarios
 public/                   control-room UI (ES modules, vanilla CSS/SVG, vendored fonts)
 skill/                    Agent Skill + runnable demo
-scripts/                  simulate-players, capture screenshots, record demo
-test/e2e.test.js          proves the simulation is driven by real Flagsmith state
-docs/                     demo video, screenshots, narration script
+scripts/                  simulate-players, capture-flagsmith-screenshots, trailer/ (picture + audio pipeline)
+test/                     e2e (real Flagsmith state, security regressions) and unit tests
+docs/                     Flagsmith experiment screenshots, trailer dialogue + cue sheet
 ```
 
 ## Flagsmith feedback gathered while building
