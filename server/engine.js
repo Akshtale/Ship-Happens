@@ -22,6 +22,7 @@ class Engine {
   constructor() {
     this.fs = new Flagsmith();
     this.missions = loadMissions();
+    this.missionsDir = MISSIONS_DIR;
     this.projects = {};   // missionId -> { projectId, envId, envKey, featureIds, segmentIds }
     this.runs = {};       // missionId -> run state
     this.cache = {};      // missionId -> { at, snapshot }
@@ -233,6 +234,22 @@ class Engine {
     run.status = 'resolved'; run.resolvedAt = Date.now();
     run.result = { grade, score, collateral, elapsedSec: Math.round(elapsed), actions: run.actions, text: m.debrief[grade], verifiedByFlagsmith: true };
     run.log.push({ t: Date.now(), kind: 'sys', text: `VERIFIED via Flagsmith: 0 crew affected, ${collateral} lost the upgrade needlessly. Grade ${grade}.` });
+  }
+
+  // Postmortem built ONLY from what was actually recorded in the audit log and verified result.
+  postmortem(mId) {
+    const m = this.missions[mId]; const run = this.runs[mId];
+    const changes = run.log.filter((l) => l.kind === 'change');
+    const t0 = run.startedAt || Date.now();
+    const lines = [`# Postmortem: ${m.title}`, '', `**Environment:** ${mId} (self-hosted Flagsmith, training)`, `**Status:** ${run.status}${run.result ? ` — grade ${run.result.grade}, score ${run.result.score}` : ''}`, '', '## Timeline'];
+    lines.push(`- T+0s mission started`);
+    for (const c of changes) lines.push(`- T+${Math.round((c.t - t0) / 1000)}s approved by ${c.approvedBy}: ${c.text} (affected ${c.affectedBefore} → ${c.affectedAfter})`);
+    if (run.result && run.result.verifiedByFlagsmith) lines.push(`- T+${run.result.elapsedSec}s verified via Flagsmith evaluation: 0 affected`);
+    lines.push('', '## Root cause (from the mission definition)');
+    for (const f of m.failures) lines.push(`- \`${f.feature}\` enabled for identities where \`${f.identity.trait} ${f.identity.op} ${f.identity.value}\`: ${f.effect}`);
+    if (run.result) lines.push('', '## Assessment', run.result.text, `- Collateral (crew that lost the feature unnecessarily): ${run.result.collateral}`);
+    lines.push('', '## Rollback', ...changes.map((c) => `- undo: ${c.text.replace(/^set |^override /, 'revert ')}`));
+    return lines.join('\n') + '\n';
   }
 
   async state(mId) {

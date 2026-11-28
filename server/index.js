@@ -2,10 +2,12 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { Engine } = require('./engine');
+const { Director } = require('./director');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, '..', 'public');
 const engine = new Engine();
+const director = new Director(engine);
 let ready = false; let initError = null;
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
@@ -18,6 +20,8 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/health') return send(res, 200, { ready, initError });
     if (url.pathname.startsWith('/api/')) {
       if (!ready) return send(res, 503, { error: 'Flagsmith is still booting', initError });
+      if (url.pathname === '/api/director/propose' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, director.propose(b.seed)); }
+      if (url.pathname === '/api/director/approve' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, await director.approve(b.planId, b.approver)); }
       const parts = url.pathname.split('/').filter(Boolean); // api, missions, :id, verb
       if (parts[1] === 'missions' && parts.length === 2)
         return send(res, 200, Object.values(engine.missions).map((m) => ({ id: m.id, title: m.title, ship: m.ship, difficulty: m.difficulty })));
@@ -25,6 +29,7 @@ const server = http.createServer(async (req, res) => {
         const id = parts[2]; const verb = parts[3];
         if (verb === 'state' && req.method === 'GET') return send(res, 200, await engine.state(id));
         if (verb === 'console' && req.method === 'GET') return send(res, 200, await engine.console(id));
+        if (verb === 'postmortem' && req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/markdown' }); return res.end(engine.postmortem(id)); }
         if (verb === 'cli-env' && req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(await engine.cliEnv(id)); }
         if (verb === 'start' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, await engine.start(id, b.player)); }
         if (verb === 'reset' && req.method === 'POST') { await engine.provision(engine.missions[id]); return send(res, 200, await engine.state(id)); }

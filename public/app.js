@@ -39,7 +39,9 @@ async function boot() {
   }
   const ms = await api('GET', '/missions');
   $('missions').innerHTML = ms.map((m) => `<button class="mcard" data-id="${m.id}"><h4>${esc(m.title)}</h4><small>${esc(m.ship)} · difficulty ${'★'.repeat(m.difficulty)}</small><br><span class="go">▶ ENTER CONTROL ROOM</span></button>`).join('');
-  document.querySelectorAll('.mcard').forEach((b) => (b.onclick = () => enter(b.dataset.id)));
+  $('missions').insertAdjacentHTML('beforeend', `<button class="mcard" id="director"><h4>🎲 Chaos Director</h4><small>AI-style scenario generator · asks for your approval first</small><br><span class="go">▶ GENERATE A NEW INCIDENT</span></button>`);
+  document.querySelectorAll('.mcard[data-id]').forEach((b) => (b.onclick = () => enter(b.dataset.id)));
+  $('director').onclick = proposeIncident;
   const q = new URLSearchParams(location.search).get('mission');
   if (q && ms.find((m) => m.id === q)) enter(q);
 }
@@ -153,9 +155,22 @@ function ask(action, title) {
   $('apDiff').textContent = `POST /api/v1/environments/${mission}/featurestates/\n  feature : ${action.feature}\n  enabled : ${action.enabled === undefined ? '(remove override)' : action.enabled}\n  blast radius : ${scope}`;
   $('approve').classList.remove('hidden'); beep(300, 0.15, 'sawtooth');
 }
-$('apNo').onclick = () => { $('approve').classList.add('hidden'); pendingAction = null; };
+let pendingPlan = null;
+async function proposeIncident() {
+  const p = await api('POST', '/director/propose', {});
+  pendingPlan = p.planId; pendingAction = null;
+  $('apTitle').textContent = 'CHAOS DIRECTOR PROPOSAL: ' + p.summary.title;
+  $('apDiff').textContent = `${p.summary.briefing[0]}\n\nexpected affected: ${p.summary.expectedAffected}/${p.summary.population}\nwill, on approval:\n - ${p.willDo.join('\n - ')}`;
+  $('approve').classList.remove('hidden'); beep(300, 0.15, 'sawtooth');
+}
+$('apNo').onclick = () => { $('approve').classList.add('hidden'); pendingAction = null; pendingPlan = null; };
 $('apYes').onclick = async () => {
   $('approve').classList.add('hidden');
+  if (pendingPlan) {
+    const plan = pendingPlan; pendingPlan = null;
+    try { const r = await api('POST', '/director/approve', { planId: plan, approver: 'engineer' }); alert(`Incident created and self-verified (starts broken: ${r.selfCheck.startedBroken} affected; surgical fix => grade ${r.selfCheck.grade}).`); } catch (e) { alert(e.message); }
+    return boot();
+  }
   try {
     const r = await api('POST', `/missions/${mission}/actions`, { ...pendingAction, approved: true, approver: 'engineer' });
     state = r.state; beep(r.affectedAfter < r.affectedBefore ? 784 : 180, 0.2, 'triangle', 0.05);
@@ -176,6 +191,7 @@ function showDebrief() {
   $('dbVerify').textContent = r.verifiedByFlagsmith ? '✔ Outcome verified by re-evaluating every identity against live Flagsmith.' : 'Check the console: look for what the affected crew have in common.';
   $('debrief').classList.remove('hidden'); jingle(state.status === 'resolved');
 }
+$('dbPost').onclick = () => window.open(`/api/missions/${mission}/postmortem`, '_blank');
 $('dbClose').onclick = () => $('debrief').classList.add('hidden');
 $('dbAgain').onclick = async () => { $('debrief').classList.add('hidden'); await api('POST', `/missions/${mission}/reset`); enter(mission); };
 $('btnReset').onclick = async () => { await api('POST', `/missions/${mission}/reset`); enter(mission); };

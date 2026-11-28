@@ -52,3 +52,27 @@ for (const id of ['oxygen-crisis', 'checkout-meltdown']) {
     assert.equal((await api('GET', `/missions/${id}/state`)).body.affected, m.affected);
   });
 }
+
+test('chaos director: proposes, needs approval, self-verifies solvability', async () => {
+  const p = (await api('POST', '/director/propose', { seed: 4242 })).body;
+  assert.ok(p.requiresApproval && p.planId);
+  const before = (await api('GET', '/missions')).body.length;
+  assert.equal((await api('GET', '/missions')).body.length, before, 'proposal alone creates nothing');
+  const a = (await api('POST', '/director/approve', { planId: p.planId })).body;
+  assert.equal(a.verified, true);
+  assert.ok(a.selfCheck.startedBroken > 0);
+  assert.equal(a.selfCheck.afterFix, 0);
+  assert.equal(a.selfCheck.grade, 'S');
+  // the generated mission is playable and still broken after the self-check reset
+  const s = (await api('POST', `/missions/${a.missionId}/start`, {})).body;
+  assert.equal(s.affected, a.selfCheck.startedBroken);
+});
+
+test('postmortem is generated from the real audit log', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset');
+  await api('POST', '/missions/oxygen-crisis/start', {});
+  await act('oxygen-crisis', { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false });
+  const md = await (await fetch(BASE + '/api/missions/oxygen-crisis/postmortem')).text();
+  assert.match(md, /approved by test: override oxygen_filter_v2 = OFF for segment "legacy-suits" \(affected 5 → 0\)/);
+  assert.match(md, /verified via Flagsmith evaluation: 0 affected/);
+});
