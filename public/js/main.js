@@ -242,6 +242,15 @@ function showDebrief() {
 }
 $('#dbClose').onclick = () => dlg.debrief.close();
 $('#dbAgain').onclick = async () => { dlg.debrief.close(); await api('POST', `/missions/${state.mission}/reset`, {}); enter(state.mission); };
+$('#dbRec').onclick = async () => {
+  try {
+    const rec = await api('GET', `/missions/${state.mission}/recorder`);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(rec, null, 2)], { type: 'application/json' }));
+    a.download = `flight-recorder-${state.mission}.json`; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { toast(e.message, 'error'); }
+};
 $('#dbPost').onclick = async () => {
   try { $('#pmBody').textContent = await api('GET', `/missions/${state.mission}/postmortem`); dlg.post.showModal(); } catch (e) { toast(e.message, 'error'); }
 };
@@ -262,8 +271,15 @@ syncSound();
 
 function setTab(tab) {
   $('#game').dataset.tab = tab;
-  $$('.tabbar button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  $$('.tabbar button').forEach((b) => { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
 }
+$('.tabbar').addEventListener('keydown', (e) => { // arrow keys / Home / End move between tabs (roving tabindex)
+  const tabs = $$('.tabbar button'); const i = tabs.indexOf(document.activeElement);
+  if (i < 0 || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const n = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  setTab(tabs[n].dataset.tab); tabs[n].focus();
+});
 $$('.tabbar button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
 
 document.addEventListener('keydown', (e) => {

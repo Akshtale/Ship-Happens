@@ -97,3 +97,38 @@ test('mission preflight rejects malformed contributed JSON with actionable messa
   assert.throws(() => validateMission(mut((m) => { m.features.push({ ...m.features[0] }); }), 'x.json'), /duplicate feature/);
   assert.throws(() => validateMission(mut((m) => { m.segments[0].conditions[0].operator = 'WAT'; }), 'x.json'), /unsupported operator/);
 });
+
+const { Engine } = require('../server/engine');
+function fakeEngine(admin) {
+  const e = new Engine(); const id = 'oxygen-crisis';
+  e.projects[id] = { projectId: 1, envId: 2, envKey: 'k', featureIds: { oxygen_filter_v2: 10, reactor_autotune: 11, comms_mesh_v2: 12, nav_holo_overlay: 13 }, segmentIds: { 'legacy-suits': 5 } };
+  e.runs[id] = { status: 'running', startedAt: Date.now(), log: [], health: {}, lastTick: Date.now(), actions: 0, hintsUsed: 0, token: 't' };
+  const snap = { affected: 5, crew: [] };
+  e.snapshot = async () => snap; e.tick = async () => snap;
+  e.fs = { admin };
+  return { e, id };
+}
+
+test('a write whose response is lost is reconciled against real Flagsmith state (applied)', async () => {
+  const { e, id } = fakeEngine(async (method, path) => {
+    if (method === 'GET' && path.includes('/featurestates/')) return { results: [{ id: 1, feature: 10, enabled: false }] };
+    if (method === 'PATCH') throw new Error('socket hang up');
+    throw new Error('unexpected ' + method + path);
+  });
+  const r = await e.apply(id, { type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false });
+  assert.match(r.description, /confirmed by reading Flagsmith/);
+});
+
+test('a failed segment override leaves no half-made override behind and reports not-applied', async () => {
+  const calls = [];
+  const { e, id } = fakeEngine(async (method, path) => {
+    calls.push(method + ' ' + path);
+    if (method === 'GET' && path.includes('feature-segments')) return { results: calls.some((c) => c.startsWith('POST /features/feature-segments')) ? [{ id: 77, segment: 5 }] : [] };
+    if (method === 'GET') return { results: [] };
+    if (method === 'POST' && path === '/features/feature-segments/') return { id: 77 };
+    if (method === 'POST') throw new Error('500');
+    return {};
+  });
+  await assert.rejects(e.apply(id, { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false }), /Nothing was applied/);
+  assert.ok(calls.includes('DELETE /features/feature-segments/77/'), 'the orphan feature-segment was removed');
+});

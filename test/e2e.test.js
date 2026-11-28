@@ -304,3 +304,17 @@ test('the checkout mission declares a commerce scene; reset restores the surgica
   assert.equal(s.mission.scene, 'commerce');
   assert.equal((await api('POST', '/missions/oxygen-crisis/start', {})).body.mission.scene, 'space');
 });
+
+test('flight recorder: initial and final evaluations, the audited change and the verified result', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset'); await api('POST', '/missions/oxygen-crisis/start', {});
+  const p = (await api('POST', '/missions/oxygen-crisis/proposals', { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false })).body;
+  await api('POST', '/missions/oxygen-crisis/actions', { proposalId: p.proposalId });
+  const rec = (await api('GET', '/missions/oxygen-crisis/recorder')).body;
+  assert.equal(rec.schema, 'ship-happens/flight-recorder@1');
+  assert.equal(rec.initialEvaluations.filter((c) => c.failing).length, 5);
+  assert.equal(rec.finalEvaluations.filter((c) => c.failing).length, 0);
+  assert.equal(rec.changes.length, 1);
+  assert.equal(rec.result.grade, 'S');
+  assert.doesNotMatch(JSON.stringify(rec), /api_key|envKey|token/i, 'no credentials in the record');
+  await api('POST', '/missions/oxygen-crisis/reset');
+});

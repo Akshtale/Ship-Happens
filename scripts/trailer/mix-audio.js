@@ -26,7 +26,12 @@ const missing = lines.filter((l) => !l.have);
 console.log(`voice lines: ${lines.length - missing.length}/${lines.length} present in ${path.relative(ROOT, VOICE)}`);
 if (missing.length) console.log('  missing:', missing.map((l) => l.id).join(', '));
 const sorted = [...lines].sort((a, b) => a.start - b.start);
-for (let i = 0; i < sorted.length - 1; i++) { const over = sorted[i].start + sorted[i].dur - sorted[i + 1].start; if (over > 0.05 && sorted[i].have) console.log(`  WARNING ${sorted[i].id} runs ${over.toFixed(2)}s into ${sorted[i + 1].id}: shorten the line or move its cue in beats.js`); }
+const overlaps = [];
+for (let i = 0; i < sorted.length - 1; i++) { const over = sorted[i].start + sorted[i].dur - sorted[i + 1].start; if (over > 0.05 && sorted[i].have) { overlaps.push(sorted[i].id); console.log(`  ${missing.length ? 'WARNING' : 'ERROR'} ${sorted[i].id} runs ${over.toFixed(2)}s into ${sorted[i + 1].id}: shorten the line or move its cue in beats.js`); } }
+// a final export (every voice present) must not ship overlapping dialogue; partial previews only warn
+if (overlaps.length && !missing.length && process.env.ALLOW_OVERLAP !== '1') { console.error('refusing to publish: overlapping dialogue (set ALLOW_OVERLAP=1 only for a deliberate overlap)'); process.exit(1); }
+// never leave a stale master from an earlier run next to a new one
+for (const f of ['ship-happens-trailer-clean.mp4', 'ship-happens-trailer-captioned.mp4']) { try { fs.unlinkSync(path.join(BUILD, f)); } catch { /* none yet */ } }
 
 // ---------- SRT (actual lengths where known) ----------
 const srtT = (s) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${r.toFixed(3).padStart(6, '0').replace('.', ',')}`; };

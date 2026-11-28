@@ -61,7 +61,10 @@ class Flagsmith {
     try {
       const r = await http('POST', '/api/v1/auth/login/', { body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } });
       this.token = r.key; return;
-    } catch { /* first boot: register */ }
+    } catch (e) {
+      // register only when the account genuinely does not exist yet (bad credentials answer 400/401), never during an outage
+      if (!/-> (400|401)\b/.test(String(e.message))) throw e;
+    }
     const r = await http('POST', '/api/v1/auth/users/', {
       body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD, re_password: ADMIN_PASSWORD, first_name: 'Chief', last_name: 'Engineer' },
     });

@@ -96,6 +96,12 @@ class Engine {
           rules: [{ type: 'ALL', conditions: [], rules: [{ type: 'ANY', rules: [], conditions: s.conditions }] }],
         });
       }
+      else {
+        // an existing segment whose rule was edited by hand no longer matches the mission: put the rule back
+        const have = JSON.stringify(((seg.rules[0] && seg.rules[0].rules[0] && seg.rules[0].rules[0].conditions) || []).map((x) => [x.property, x.operator, String(x.value)]).sort());
+        const want = JSON.stringify(s.conditions.map((x) => [x.property, x.operator, String(x.value)]).sort());
+        if (have !== want) await A('PUT', `/projects/${proj.id}/segments/${seg.id}/`, { name: s.name, description: s.description, project: proj.id, rules: [{ type: 'ALL', conditions: [], rules: [{ type: 'ANY', rules: [], conditions: s.conditions }] }] });
+      }
       ctx.segmentIds[s.name] = seg.id;
     }
     this.projects[m.id] = ctx;
@@ -129,9 +135,18 @@ class Engine {
       const fsegs = (await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${c.featureIds[f.name]}`)).results;
       for (const fsg of fsegs) await this.fs.admin('DELETE', `/features/feature-segments/${fsg.id}/`);
     }
-    // set env-level enabled state (and value) back to the initial values. Identity-specific overrides made by hand
-    // in the dashboard are NOT removed: reset only guarantees what the game itself can change (documented limitation).
+    // identity overrides are removed above; env-level enabled state and value go back to the initial values
     const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?page_size=200`)).results;
+    // identity overrides are NOT in the environment-wide list: ask each identity (pages of 100) for its own feature states
+    const own = new Set(Object.values(c.featureIds));
+    for (let url = `/environments/${c.envKey}/identities/?page_size=100`; url;) {
+      const page = await this.fs.admin('GET', url);
+      for (const ident of page.results) {
+        const ov = (await this.fs.admin('GET', `/environments/${c.envKey}/identities/${ident.id}/featurestates/`)).results || [];
+        for (const st of ov.filter((x) => own.has(x.feature))) await this.fs.admin('DELETE', `/environments/${c.envKey}/identities/${ident.id}/featurestates/${st.id}/`, undefined, { ok404: true });
+      }
+      url = page.next ? page.next.replace(/^https?:\/\/[^/]+\/api\/v1/, '') : null;
+    }
     for (const f of m.features) {
       const st = states.find((s) => s.feature === c.featureIds[f.name] && !s.feature_segment && !s.identity);
       const initVal = f.value === undefined ? null : f.value;
@@ -191,7 +206,7 @@ class Engine {
     });
     const segments = m.segments.map((s) => {
       const real = segs.find((x) => x.name === s.name);
-      const cond = real ? real.rules[0].rules[0].conditions.map((x) => `${x.property} ${x.operator.replace('LESS_THAN', '<').replace('GREATER_THAN', '>').replace('EQUAL', '=')} ${x.value}`) : [];
+      const cond = real ? real.rules[0].rules[0].conditions.map((x) => `${x.property} ${x.operator.replace('LESS_THAN_INCLUSIVE', '<=').replace('GREATER_THAN_INCLUSIVE', '>=').replace('NOT_EQUAL', '!=').replace('LESS_THAN', '<').replace('GREATER_THAN', '>').replace('EQUAL', '=')} ${x.value}`) : [];
       return { name: s.name, description: s.description, rules: cond };
     });
     return { environment: mId, features, segments };
@@ -203,7 +218,8 @@ class Engine {
     if (!m.features.find((f) => f.name === a.feature)) throw new HttpError(400, 'Unknown feature');
     const fid = c.featureIds[a.feature];
     const before = await this.snapshot(mId, true);
-    let desc;
+    let desc; let createdFsg = null;
+    try {
     if (a.type === 'set_flag') {
       const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?feature=${fid}`)).results;
       const st = states.find((s) => !s.feature_segment && !s.identity);
@@ -217,7 +233,7 @@ class Engine {
       let fsgId = existing && existing.id;
       if (!fsgId) {
         const created = await this.fs.admin('POST', '/features/feature-segments/', { feature: fid, segment: sid, environment: c.envId, priority: 0 });
-        fsgId = created.id;
+        fsgId = created.id; createdFsg = created.id;
       }
       const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?feature=${fid}`)).results;
       const st = states.find((s) => s.feature_segment === fsgId);
@@ -234,6 +250,15 @@ class Engine {
       await this.fs.admin('DELETE', `/features/feature-segments/${existing.id}/`);
       desc = `removed override on ${a.feature} for segment "${a.segment}"`;
     } else throw new HttpError(400, 'Unknown action type');
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      // a write may have succeeded even though its response was lost: read the real state before reporting anything
+      const outcome = await this.reconcile(m, c, a, fid).catch(() => 'uncertain');
+      if (createdFsg && outcome !== 'applied') await this.fs.admin('DELETE', `/features/feature-segments/${createdFsg}/`, undefined, { ok404: true }).catch(() => {}); // no half-made override
+      run.log.push({ t: Date.now(), kind: 'sys', text: `Change ${outcome.toUpperCase()}: ${a.type} on ${a.feature} (Flagsmith write failed: ${String(e.message).slice(0, 120)})` });
+      if (outcome === 'applied') { desc = `${a.type === 'set_flag' ? 'set' : 'override'} ${a.feature} = ${a.enabled ? 'ON' : 'OFF'}${a.segment ? ` for segment "${a.segment}"` : ' for EVERYONE'} (confirmed by reading Flagsmith after a failed response)`; }
+      else throw new HttpError(502, outcome === 'uncertain' ? 'Flagsmith write failed and its state could not be confirmed. Check the console before retrying.' : 'Flagsmith write failed. Nothing was applied.');
+    }
 
     const after = await this.snapshot(mId, true);
     run.actions += 1;
@@ -242,12 +267,28 @@ class Engine {
     return { description: desc, affectedBefore: before.affected, affectedAfter: after.affected };
   }
 
+  /** After a failed write, read what Flagsmith actually holds: 'applied' | 'not-applied' | 'uncertain' (never guess). */
+  async reconcile(m, c, a, fid) {
+    const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?feature=${fid}`)).results;
+    if (a.type === 'set_flag') {
+      const st = states.find((s) => !s.feature_segment && !s.identity);
+      return st && st.enabled === !!a.enabled ? 'applied' : 'not-applied';
+    }
+    const fsegs = (await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${fid}`)).results;
+    const fsg = fsegs.find((x) => x.segment === c.segmentIds[a.segment]);
+    if (a.type === 'remove_override') return fsg ? 'not-applied' : 'applied';
+    const st = fsg && states.find((s) => s.feature_segment === fsg.id);
+    return st && st.enabled === !!a.enabled ? 'applied' : 'not-applied';
+  }
+
   // ---------- simulation clock, health, verdict ----------
   async start(mId, player) {
     const run = this.runs[mId];
     await this.resetState(this.missions[mId]);
     Object.assign(run, { status: 'running', startedAt: Date.now(), resolvedAt: null, log: [{ t: Date.now(), kind: 'sys', text: 'Mission started. All changes are audited.' }], health: Object.fromEntries(this.missions[mId].systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, hintsUsed: 0, player: player || null, token: Date.now() + ':' + Math.random() });
     delete this.cache[mId];
+    const first = await this.snapshot(mId, true);
+    run.initial = first.crew.map((x) => ({ id: x.id, traits: x.traits, flags: x.flags, failing: x.failing }));
     return this.state(mId);
   }
 
@@ -352,6 +393,23 @@ class Engine {
     if (run.result) lines.push('', '## Assessment', run.result.text, `- Collateral (crew that lost the feature unnecessarily): ${run.result.collateral}`);
     lines.push('', '## Rollback', ...changes.map((c) => `- undo: ${c.text.replace(/^set |^override /, 'revert ')}`));
     return lines.join('\n') + '\n';
+  }
+
+  /** Flight recorder: a portable incident record. Everything here was observed from Flagsmith or logged by the server. */
+  async recorder(mId) {
+    const m = this.missions[mId]; const run = this.runs[mId];
+    const snap = await this.snapshot(mId, true);
+    const slim = (crew) => crew.map((x) => ({ id: x.id, traits: x.traits, failing: x.failing, flags: Object.fromEntries(Object.entries(x.flags).map(([k, f]) => [k, { enabled: f.enabled, reason: f.reason }])) }));
+    return {
+      schema: 'ship-happens/flight-recorder@1',
+      note: 'Evaluations come from live self-hosted Flagsmith. Changes are the audited approvals. Nothing here is cryptographically signed.',
+      mission: { id: m.id, title: m.title }, status: run.status,
+      initialEvaluations: slim(run.initial || []),
+      changes: run.log.filter((l) => l.kind === 'change').map((l) => ({ at: new Date(l.t).toISOString(), description: l.text, approvedBy: l.approvedBy, affectedBefore: l.affectedBefore, affectedAfter: l.affectedAfter })),
+      finalEvaluations: slim(snap.crew),
+      result: run.result ? { grade: run.result.grade, score: run.result.score, collateral: run.result.collateral, unrelated: run.result.unrelated, verifiedByFlagsmith: !!run.result.verifiedByFlagsmith } : null,
+      log: run.log.map((l) => ({ at: new Date(l.t).toISOString(), kind: l.kind, text: l.text })),
+    };
   }
 
   async state(mId) {

@@ -115,6 +115,7 @@ async function api(req, res, url) {
     if (verb === 'state' && m === 'GET') return send(res, 200, await engine.state(id));
     if (verb === 'console' && m === 'GET') return send(res, 200, await engine.console(id));
     if (verb === 'postmortem' && m === 'GET') return send(res, 200, engine.postmortem(id), 'text/markdown; charset=utf-8');
+    if (verb === 'recorder' && m === 'GET') return send(res, 200, await engine.recorder(id));
     if (verb === 'environment' && m === 'GET') return send(res, 200, engine.environmentInfo(id)); // client-side SDK key: public by design
     if (verb === 'start' && m === 'POST') {
       const player = str(body.player, 'player', 40);
