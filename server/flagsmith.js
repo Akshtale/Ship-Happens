@@ -6,11 +6,20 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Str0ng-Passw0rd!';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function http(method, path, { body, headers = {}, ok404 = false } = {}) {
-  const res = await fetch(BASE + path, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(BASE + path, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      break;
+    } catch (e) { // keep-alive sockets get reset by the Flagsmith container now and then
+      if (attempt >= 3) throw e;
+      await sleep(150 * (attempt + 1));
+    }
+  }
   const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }

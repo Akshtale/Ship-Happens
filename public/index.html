@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHIP HAPPENS — The first release you'll have to survive</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="crt"></div>
+
+<!-- INTRO / MISSION SELECT -->
+<section id="intro" class="overlay">
+  <div class="transmission">
+    <div class="blink warn">▲ INCOMING TRANSMISSION</div>
+    <h1>SHIP<span>HAPPENS</span></h1>
+    <p class="tag">The first release you'll have to survive.</p>
+    <pre id="typed" class="typed"></pre>
+    <div id="missions" class="missions"></div>
+    <p class="fine">Every flag you see is a real <b>self-hosted Flagsmith</b> flag. Every change you approve hits the Flagsmith Admin API. The ship only recovers if Flagsmith says so.</p>
+  </div>
+</section>
+
+<!-- MAIN CONSOLE -->
+<main id="game" class="hidden">
+  <header>
+    <div class="brand">SHIP<b>HAPPENS</b> <span id="shipName"></span></div>
+    <div class="hud">
+      <div class="hudbox"><label>TIME</label><span id="timer">05:00</span></div>
+      <div class="hudbox"><label>AFFECTED</label><span id="affected">0/0</span></div>
+      <div class="hudbox"><label>STATUS</label><span id="status">READY</span></div>
+      <button id="btnReset" class="ghost">⟲ RESET</button>
+      <button id="btnMenu" class="ghost">☰ MISSIONS</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="panel ship">
+      <h2>VESSEL SYSTEMS</h2>
+      <svg id="shipSvg" viewBox="0 0 640 200" aria-label="ship"></svg>
+      <div id="systems" class="systems"></div>
+      <h2>CREW <small>click to inspect · colour = what Flagsmith evaluated for them</small></h2>
+      <div id="crew" class="crew"></div>
+    </section>
+
+    <section class="panel flagsmith">
+      <h2>FLAGSMITH CONSOLE <small>live · environment <b id="envName"></b></small></h2>
+      <div id="features"></div>
+      <h3>SEGMENTS</h3>
+      <div id="segments"></div>
+    </section>
+
+    <section class="panel inspect">
+      <h2>CREW INSPECTOR</h2>
+      <div id="inspector" class="muted">Select a crew member to see the traits Flagsmith received and exactly how each flag was evaluated for them.</div>
+      <h2>CAPTAIN'S LOG <small>audited</small></h2>
+      <div id="log" class="log"></div>
+    </section>
+  </div>
+</main>
+
+<!-- APPROVAL MODAL -->
+<section id="approve" class="overlay hidden">
+  <div class="modal">
+    <div class="warn">⚠ CHANGE REQUIRES HUMAN APPROVAL</div>
+    <h3 id="apTitle"></h3>
+    <pre id="apDiff" class="diff"></pre>
+    <p class="fine">This will call the Flagsmith Admin API on the <b>training</b> environment. It is audited in the captain's log.</p>
+    <div class="row"><button id="apNo" class="ghost">ABORT</button><button id="apYes" class="go">APPROVE &amp; APPLY</button></div>
+  </div>
+</section>
+
+<!-- DEBRIEF -->
+<section id="debrief" class="overlay hidden">
+  <div class="modal wide">
+    <div id="dbGrade" class="grade">S</div>
+    <h3 id="dbTitle"></h3>
+    <p id="dbText"></p>
+    <div id="dbStats" class="stats"></div>
+    <p class="fine" id="dbVerify"></p>
+    <div class="row"><button id="dbClose" class="ghost">REVIEW CONSOLE</button><button id="dbAgain" class="go">PLAY AGAIN</button></div>
+  </div>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>
