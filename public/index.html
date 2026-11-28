@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SHIP HAPPENS — the first release you'll have to survive</title>
+<meta name="description" content="An incident-response escape room where every disaster is a real feature-flag problem, powered by self-hosted Flagsmith.">
+<meta name="theme-color" content="#05080a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<div class="alert-wash" aria-hidden="true"></div>
+<div class="scan" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
+
+<!-- TITLE / MISSION SELECT -->
+<main id="title" class="title-screen">
+  <div class="title-inner">
+    <div class="eyebrow mono-caps">Incoming transmission</div>
+    <h1 class="logo">Ship<span>Happens</span></h1>
+    <p class="tagline">The first release you'll have to survive</p>
+    <pre id="transmission" class="transmission caret"></pre>
+    <div id="missions" class="mission-grid" aria-label="Missions"></div>
+    <p class="fine">Every flag you see is a real <b>self-hosted Flagsmith</b> flag. Every change you approve is a real Admin&nbsp;API call. The ship only recovers if Flagsmith itself says every crew member is healthy.</p>
+    <nav class="title-links" aria-label="More">
+      <a href="experiment.html">Experiment results</a>
+      <a href="http://localhost:8000" target="_blank" rel="noopener noreferrer">Flagsmith dashboard ↗</a>
+      <a href="https://github.com/Akshtale/Ship-Happens" target="_blank" rel="noopener noreferrer">Source ↗</a>
+    </nav>
+  </div>
+</main>
+
+<!-- GAME -->
+<div id="game" hidden data-tab="ship">
+  <header class="topbar">
+    <div class="brand">Ship<b>Happens</b><small id="missionName"></small></div>
+    <div class="hud">
+      <div class="readout"><label for="timer">Time</label><output id="timer">05:00</output></div>
+      <div class="readout"><label for="affected">Affected</label><output id="affected">0/0</output></div>
+      <div class="readout"><label for="status">Status</label><output id="status">READY</output></div>
+      <button class="btn small" id="btnHint" type="button">Hint</button>
+      <button class="btn small ghost" id="btnSound" type="button" aria-pressed="true">Sound on</button>
+      <button class="btn small ghost" id="btnHelp" type="button" aria-haspopup="dialog">?</button>
+      <button class="btn small ghost" id="btnReset" type="button">Reset</button>
+      <button class="btn small ghost" id="btnMenu" type="button">Missions</button>
+    </div>
+  </header>
+  <div class="objective"><b>Objective</b><span id="objective"></span></div>
+
+  <div class="layout">
+    <section class="panel col-ship" aria-labelledby="h-ship">
+      <h2 class="panel-title" id="h-ship">Vessel systems</h2>
+      <div id="ship"></div>
+      <div id="systems" class="systems"></div>
+      <h3 class="sub-title">Crew <span class="dim">— select to inspect</span></h3>
+      <div id="crew" class="crew"></div>
+    </section>
+
+    <section class="panel col-console" aria-labelledby="h-console">
+      <h2 class="panel-title" id="h-console">Flagsmith console <small>live · environment <b id="envName"></b></small></h2>
+      <div id="features"></div>
+      <h3 class="sub-title">Segments</h3>
+      <div id="segments"></div>
+    </section>
+
+    <section class="panel col-inspect" aria-labelledby="h-inspect">
+      <h2 class="panel-title" id="h-inspect">Crew inspector</h2>
+      <div id="inspector" class="inspector-empty">Select a crew member to see the traits Flagsmith received and exactly how each flag was evaluated for them.</div>
+      <h3 class="sub-title">Captain's log <span class="dim">— audited</span></h3>
+      <div id="log" class="log" role="log"></div>
+    </section>
+  </div>
+
+  <div id="coach" class="coach" hidden></div>
+
+  <nav class="tabbar" role="tablist" aria-label="Panels">
+    <button role="tab" data-tab="ship" aria-selected="true">Ship</button>
+    <button role="tab" data-tab="console" aria-selected="false">Console</button>
+    <button role="tab" data-tab="inspect" aria-selected="false">Inspect</button>
+  </nav>
+</div>
+
+<dialog id="dlgApprove" aria-labelledby="apTitle">
+  <div class="dialog-body">
+    <div class="dialog-kicker mono-caps">⚠ Change requires human approval</div>
+    <h2 id="apTitle"></h2>
+    <pre id="apDiff" class="block"></pre>
+    <div id="apImpact"></div>
+    <p class="fine" id="apNote"></p>
+    <div class="dialog-actions">
+      <button class="btn ghost" id="apNo" type="button">Abort</button>
+      <button class="btn primary" id="apYes" type="button">Approve &amp; apply</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlgDebrief" aria-labelledby="dbTitle">
+  <div class="dialog-body wide debrief">
+    <div id="dbGrade" class="grade" aria-hidden="true">S</div>
+    <h2 id="dbTitle"></h2>
+    <p id="dbText"></p>
+    <div id="dbStats" class="stats"></div>
+    <p class="fine" id="dbVerify"></p>
+    <div class="dialog-actions">
+      <button class="btn ghost" id="dbPost" type="button">Postmortem</button>
+      <button class="btn ghost" id="dbClose" type="button">Review console</button>
+      <button class="btn primary" id="dbAgain" type="button">Play again</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlgPost" aria-labelledby="pmTitle">
+  <div class="dialog-body wide">
+    <div class="dialog-kicker mono-caps">Generated from the audit log</div>
+    <h2 id="pmTitle">Postmortem</h2>
+    <pre id="pmBody" class="block"></pre>
+    <div class="dialog-actions">
+      <button class="btn ghost" id="pmCopy" type="button">Copy markdown</button>
+      <button class="btn primary" id="pmClose" type="button">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlgHelp" aria-labelledby="helpTitle">
+  <div class="dialog-body">
+    <h2 id="helpTitle">How to survive</h2>
+    <p>A release shipped. It works for most people and fails for a specific group. Find <b>what the failing crew have in common</b>, then fix it with the <b>smallest blast radius</b>.</p>
+    <dl class="keys">
+      <dt><kbd>H</kbd></dt><dd>Reveal a hint (costs points)</dd>
+      <dt><kbd>M</kbd></dt><dd>Toggle sound</dd>
+      <dt><kbd>?</kbd></dt><dd>This help</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Close a dialog</dd>
+    </dl>
+    <p class="fine">Grade S: a segment override that keeps the feature on for everyone who can use it. Grade B: a global rollback. Nothing is applied without your approval.</p>
+    <div class="dialog-actions"><button class="btn primary" id="helpClose" type="button">Got it</button></div>
+  </div>
+</dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

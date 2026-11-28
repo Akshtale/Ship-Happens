@@ -1,0 +1,49 @@
+/* SHIP HAPPENS — design tokens.
+   Semantics, not decoration: amber = chrome & attention, cyan = data & protection,
+   red = failure, green = verified-nominal. Colour is never the only signal (icons + text accompany it). */
+
+@font-face { font-family: "Chakra Petch"; font-weight: 500; font-display: swap; src: url("../fonts/chakra-petch-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url("../fonts/chakra-petch-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Chakra Petch"; font-weight: 700; font-display: swap; src: url("../fonts/chakra-petch-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("../fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 600; font-display: swap; src: url("../fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 700; font-display: swap; src: url("../fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); }
+
+:root {
+  color-scheme: dark;
+
+  --bg-0: #05080a;
+  --bg-1: #0a1114;
+  --bg-2: #0f181c;
+  --bg-3: #15222a;
+  --line: #1b2c33;
+  --line-strong: #2b4752;
+
+  --ink: #d9ede6;
+  --ink-dim: #8aa5a3;      /* 7.2:1 on --bg-1 */
+  --ink-faint: #5a7473;    /* decorative only */
+
+  --amber: #ffb347;
+  --amber-dim: #8a5f1f;
+  --cyan: #5cd6ff;
+  --ok: #3ee6a1;
+  --bad: #ff4d63;
+
+  --glow-amber: 0 0 18px rgb(255 179 71 / 0.35);
+  --glow-ok: 0 0 18px rgb(62 230 161 / 0.4);
+  --glow-bad: 0 0 22px rgb(255 77 99 / 0.45);
+
+  --font-display: "Chakra Petch", "Eurostile", "Bahnschrift", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --fs-0: 11px;
+  --fs-1: 12.5px;
+  --fs-2: 14px;
+  --fs-3: 18px;
+  --fs-4: 26px;
+
+  --gap: 12px;
+  --radius: 3px;
+  --chamfer: 10px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

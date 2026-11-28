@@ -1,0 +1,161 @@
+// End-to-end proof that the simulation is driven by REAL Flagsmith state.
+// Requires the stack to be running:  docker compose up -d   (bridge on :3000)
+const test = require('node:test');
+const assert = require('node:assert');
+const BASE = process.env.BRIDGE_URL || 'http://localhost:3000';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const api = async (method, path, body) => {
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(BASE + '/api' + path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 429 && attempt < 12) { await sleep(1500); continue; } // polite client: back off on the rate limiter
+    return { status: r.status, body: await r.json() };
+  }
+};
+const act = (id, a) => api('POST', `/missions/${id}/actions`, { approved: true, approver: 'test', ...a });
+
+for (const id of ['oxygen-crisis', 'checkout-meltdown']) {
+  const m = { 'oxygen-crisis': { feature: 'oxygen_filter_v2', seg: 'legacy-suits', affected: 5 }, 'checkout-meltdown': { feature: 'checkout_v3', seg: 'old-app', affected: 3 } }[id];
+
+  test(`${id}: broken release starts with affected crew, decided by Flagsmith`, async () => {
+    await api('POST', `/missions/${id}/reset`);
+    const s = (await api('POST', `/missions/${id}/start`, {})).body;
+    assert.equal(s.status, 'running');
+    assert.equal(s.affected, m.affected);
+    for (const c of s.crew.filter((c) => c.failing)) assert.match(c.flags[m.feature].reason, /STATIC/); // enabled globally
+  });
+
+  test(`${id}: changes require human approval`, async () => {
+    const r = await api('POST', `/missions/${id}/actions`, { type: 'set_flag', feature: m.feature, enabled: false });
+    assert.equal(r.status, 403);
+    assert.equal((await api('GET', `/missions/${id}/state`)).body.affected, m.affected, 'nothing changed');
+  });
+
+  test(`${id}: surgical segment override => S grade, verified through Flagsmith`, async () => {
+    const r = await act(id, { type: 'segment_override', feature: m.feature, segment: m.seg, enabled: false });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.affectedAfter, 0);
+    const s = r.body.state;
+    assert.equal(s.status, 'resolved');
+    assert.equal(s.result.grade, 'S');
+    const saved = s.crew.filter((c) => c.flags[m.feature].reason.startsWith('TARGETING_MATCH'));
+    assert.equal(saved.length, m.affected, 'rescued crew were evaluated via the segment override');
+    assert.ok(s.crew.some((c) => !c.failing && c.flags[m.feature].enabled), 'upgrade preserved for others');
+  });
+
+  test(`${id}: global rollback also saves crew but only earns a B`, async () => {
+    await api('POST', `/missions/${id}/start`, {});
+    const r = await act(id, { type: 'set_flag', feature: m.feature, enabled: false });
+    assert.equal(r.body.state.status, 'resolved');
+    assert.equal(r.body.state.result.grade, 'B');
+  });
+
+  test(`${id}: reset restores the broken release`, async () => {
+    const s = (await api('POST', `/missions/${id}/reset`)).body;
+    await api('POST', `/missions/${id}/start`, {});
+    assert.equal((await api('GET', `/missions/${id}/state`)).body.affected, m.affected);
+  });
+}
+
+test('chaos director: proposes, needs approval, self-verifies solvability', async () => {
+  const p = (await api('POST', '/director/propose', { seed: 4242 })).body;
+  assert.ok(p.requiresApproval && p.planId);
+  const before = (await api('GET', '/missions')).body.length;
+  assert.equal((await api('GET', '/missions')).body.length, before, 'proposal alone creates nothing');
+  const a = (await api('POST', '/director/approve', { planId: p.planId })).body;
+  assert.equal(a.verified, true);
+  assert.ok(a.selfCheck.startedBroken > 0);
+  assert.equal(a.selfCheck.afterFix, 0);
+  assert.equal(a.selfCheck.grade, 'S');
+  // the generated mission is playable and still broken after the self-check reset
+  const s = (await api('POST', `/missions/${a.missionId}/start`, {})).body;
+  assert.equal(s.affected, a.selfCheck.startedBroken);
+});
+
+test('postmortem is generated from the real audit log', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset');
+  await api('POST', '/missions/oxygen-crisis/start', {});
+  await act('oxygen-crisis', { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false });
+  const md = await (await fetch(BASE + '/api/missions/oxygen-crisis/postmortem')).text();
+  assert.match(md, /approved by test: override oxygen_filter_v2 = OFF for segment "legacy-suits" \(affected 5 → 0\)/);
+  assert.match(md, /verified via Flagsmith evaluation: 0 affected/);
+});
+
+/* ---------------- hardening, hints, preview, experiment ---------------- */
+const raw = (method, path, opts = {}) => fetch(BASE + path, { method, ...opts });
+
+test('security headers and strict CSP are served', async () => {
+  const r = await raw('GET', '/');
+  const csp = r.headers.get('content-security-policy');
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /script-src 'self'/);
+  assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(r.headers.get('x-frame-options'), 'DENY');
+});
+
+test('cross-origin writes, non-JSON bodies and path traversal are refused', async () => {
+  const json = { 'Content-Type': 'application/json' };
+  assert.equal((await raw('POST', '/api/missions/oxygen-crisis/reset', { headers: { ...json, Origin: 'http://evil.example' }, body: '{}' })).status, 403);
+  assert.equal((await raw('POST', '/api/missions/oxygen-crisis/reset', { body: '{}' })).status, 415);
+  assert.equal((await raw('POST', '/api/missions/oxygen-crisis/reset', { headers: json, body: 'x'.repeat(20000) })).status, 413);
+  assert.equal((await raw('GET', '/api/missions/..%2f..%2fetc/state')).status, 404);
+  assert.equal((await raw('GET', '/%2e%2e/server/index.js')).status, 404);
+});
+
+test('actions are validated against the mission (no arbitrary feature/segment reaches Flagsmith)', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset');
+  await api('POST', '/missions/oxygen-crisis/start', {});
+  assert.equal((await act('oxygen-crisis', { type: 'set_flag', feature: 'x; DROP TABLE', enabled: false })).status, 400);
+  assert.equal((await act('oxygen-crisis', { type: 'set_flag', feature: 'oxygen_filter_v2', enabled: 'yes' })).status, 400);
+  assert.equal((await act('oxygen-crisis', { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'nope', enabled: false })).status, 400);
+  assert.equal((await act('oxygen-crisis', { type: 'launch_missiles', feature: 'oxygen_filter_v2' })).status, 400);
+  assert.equal((await api('GET', '/missions/oxygen-crisis/state')).body.affected, 5, 'nothing was changed');
+});
+
+test('crew only see the mission\'s own flags (shared project does not leak other missions or the experiment flag)', async () => {
+  const s = (await api('GET', '/missions/oxygen-crisis/state')).body;
+  const names = Object.keys(s.crew[0].flags).sort();
+  assert.deepEqual(names, ['comms_mesh_v2', 'nav_holo_overlay', 'oxygen_filter_v2', 'reactor_autotune']);
+  assert.equal(s.crew.filter((c) => c.protected).length, 0, 'nobody is protected before the fix');
+});
+
+test('preview estimates the blast radius without changing anything', async () => {
+  const seg = (await api('POST', '/missions/oxygen-crisis/preview', { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false })).body;
+  assert.equal(seg.estimate, true);
+  assert.equal(seg.rescues, 5);
+  assert.equal(seg.collateral, 0);
+  const all = (await api('POST', '/missions/oxygen-crisis/preview', { type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false })).body;
+  assert.equal(all.count, 12);
+  assert.equal(all.collateral, 7);
+  assert.equal((await api('GET', '/missions/oxygen-crisis/state')).body.affected, 5);
+});
+
+test('hints cost points and are capped', async () => {
+  await api('POST', '/missions/oxygen-crisis/reset');
+  await api('POST', '/missions/oxygen-crisis/start', {});
+  const h1 = (await api('POST', '/missions/oxygen-crisis/hint', {})).body;
+  assert.equal(h1.used, 1);
+  assert.ok(h1.hint);
+  for (let i = 0; i < 5; i++) await api('POST', '/missions/oxygen-crisis/hint', {});
+  assert.equal((await api('GET', '/missions/oxygen-crisis/state')).body.hints.used, 3, 'capped at the number of hints');
+  const r = await act('oxygen-crisis', { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false });
+  assert.equal(r.body.state.result.hints, 3);
+  assert.ok(r.body.state.result.score <= 1000 - 3 * 40);
+});
+
+test('experiment: Flagsmith assigns a stable variant and records exposure + conversion', async () => {
+  const player = 'test-' + Date.now().toString(36);
+  const a = (await api('POST', '/experiment/assign', { player, simulated: true })).body;
+  assert.equal(a.experiment, true);
+  assert.ok(['control', 'coach'].includes(a.variant));
+  assert.equal((await api('POST', '/experiment/assign', { player, simulated: true })).body.variant, a.variant, 'sticky assignment');
+  assert.equal((await api('POST', '/experiment/event', { player, event: 'diagnosed' })).body.accepted, true);
+  assert.equal((await api('POST', '/experiment/event', { player, event: 'diagnosed' })).body.accepted, false, 'deduplicated');
+  assert.equal((await api('POST', '/experiment/event', { player: 'never-exposed', event: 'diagnosed' })).body.accepted, false, 'no conversion without exposure');
+  assert.equal((await api('POST', '/experiment/event', { player, event: 'DROP' })).body.accepted, false, 'unknown events refused');
+  const rep = (await api('GET', '/experiment')).body;
+  assert.equal(rep.ready, true);
+  assert.equal(rep.experiment.status, 'running');
+  assert.equal(rep.experiment.feature.name, 'briefing_style');
+});

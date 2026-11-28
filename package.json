@@ -1,0 +1,10 @@
+{
+  "name": "ship-happens",
+  "version": "0.1.0",
+  "description": "An incident-response escape room powered by real, self-hosted Flagsmith.",
+  "license": "MIT",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/e2e.test.js"
+  }
+}
