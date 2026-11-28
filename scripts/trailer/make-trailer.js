@@ -26,7 +26,6 @@ const W = 1920, H = 1080, FPS = 30;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname, 'fonts', f)).toString('base64');
 
-const { makeCues } = require('./cues');
 
 /* ------------------------------------------------------------------ in-page overlay ------------------------------------------------------------------ */
 function overlayInit(fontCss) {
@@ -39,6 +38,17 @@ function overlayInit(fontCss) {
   .tr-head.on{opacity:1;transform:none}
   .tr-head.tr{left:auto;right:120px;text-align:right;border-left:0;border-right:6px solid var(--c)}
   .tr-head.sm b{font-size:50px}
+  .tr-head.tc{left:50%;right:auto;top:64px;transform:translateX(-50%) translateY(8px);text-align:center;border-left:0;border-bottom:6px solid var(--c)}
+  .tr-head.tc.on{transform:translateX(-50%)}
+  .tr-head,.tr-sub{z-index:5}
+  .tr-spot{position:absolute;border-radius:10px;box-shadow:0 0 0 9999px rgba(11,16,24,.64),0 0 0 3px var(--c);opacity:0;transition:opacity .2s}
+  .tr-spot.on{opacity:1}
+  .tr-dim{position:absolute;inset:0;background:rgba(11,16,24,.74);opacity:0;transition:opacity .2s}
+  .tr-dim.on{opacity:1}
+  .tr-cmp{position:absolute;top:230px;width:780px;opacity:0;transform:translateY(10px);transition:opacity .18s ease-out,transform .18s ease-out;padding:20px 22px 12px;background:#111820;border:3px solid var(--c);border-radius:14px;overflow:hidden}
+  .tr-cmp.on{opacity:1;transform:none}
+  .tr-cmp h4{margin:0 0 12px;font:700 40px/1 "Space Grotesk",sans-serif;letter-spacing:.02em;color:var(--c);text-transform:uppercase}
+  .tr-cmp .body{transform:scale(1.5);transform-origin:top left;width:calc(100% / 1.5);height:560px;overflow:hidden}
   .tr-head b{display:block;font:700 62px/1.05 "Space Grotesk",sans-serif;letter-spacing:.01em;white-space:pre-line;text-transform:uppercase;color:#F5EFE4}
   .tr-head b.mono{font:500 50px/1.1 "IBM Plex Mono",monospace;text-transform:none}
   .tr-head i{display:block;margin-top:8px;font:500 30px/1.2 "IBM Plex Mono",monospace;font-style:normal;letter-spacing:.06em;color:var(--c)}
@@ -73,13 +83,13 @@ function overlayInit(fontCss) {
   };
   const add = (cls, html, style) => { const d = document.createElement('div'); d.className = cls; if (html) d.innerHTML = html; if (style) d.style.cssText = style; T.layer.append(d); return d; };
   const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  T.clear = () => { T.timers.forEach(clearTimeout); T.timers = []; T.layer.querySelectorAll('.tr-head,.tr-sub,.tr-out,.tr-ul,.tr-badge').forEach((e) => e.remove()); };
+  T.clear = () => { T.timers.forEach(clearTimeout); T.timers = []; T.layer.querySelectorAll('.tr-head,.tr-sub,.tr-out,.tr-ul,.tr-badge,.tr-spot,.tr-dim,.tr-cmp').forEach((e) => e.remove()); };
   T.at = (sec, fn) => T.timers.push(setTimeout(fn, Math.max(0, sec * 1000 - (performance.now() - T.t0))));
   T.start = (cfg) => {
     T.ensure(); T.clear(); T.t0 = performance.now(); T.cursor = cfg.cursor !== false;
     if (cfg.badge) add('tr-badge', 'Live capture · self-hosted Flagsmith');
     for (const h of cfg.heads || []) {
-      const d = add('tr-head' + (h.pos === 'tr' ? ' tr sm' : ''), `<b class="${h.mono ? 'mono' : ''}">${esc(h.text)}</b>${h.sub ? `<i>${esc(h.sub)}</i>` : ''}`, `--c:${tone[h.tone] || tone.cream}`);
+      const d = add('tr-head' + (h.pos === 'tr' ? ' tr sm' : h.pos === 'tc' ? ' tc' : ''), `<b class="${h.mono ? 'mono' : ''}">${esc(h.text)}</b>${h.sub ? `<i>${esc(h.sub)}</i>` : ''}`, `--c:${tone[h.tone] || tone.cream}`);
       T.at(h.a, () => d.classList.add('on')); T.at(h.b, () => d.classList.remove('on'));
     }
     for (const c of cfg.cues || []) {
@@ -95,6 +105,22 @@ function overlayInit(fontCss) {
     requestAnimationFrame(() => d.classList.add('on'));
     if (o.ms) setTimeout(() => d.remove(), o.ms);
     return true;
+  };
+  // dim everything except one element (outlined spotlight, no blur)
+  T.spot = (sel, o = {}) => {
+    const el = typeof sel === 'string' ? document.querySelector(sel) : sel; if (!el) return false;
+    const r = el.getBoundingClientRect(); const p = o.pad ?? 10;
+    const d = add('tr-spot', '', `--c:${tone[o.tone || 'warn']};left:${r.left - p}px;top:${r.top - p}px;width:${r.width + 2 * p}px;height:${r.height + 2 * p}px`);
+    requestAnimationFrame(() => d.classList.add('on')); return true;
+  };
+  // side-by-side: a labelled clone of the app's OWN rendered element (e.g. the crew inspector)
+  T.cmp = (side, sel, label, col) => {
+    const src = document.querySelector(sel); if (!src) return false;
+    if (!T.layer.querySelector('.tr-dim')) { const dm = add('tr-dim'); requestAnimationFrame(() => dm.classList.add('on')); }
+    const d = add('tr-cmp', '', `--c:${col};${side === 'l' ? 'left:110px' : 'right:110px'}`);
+    const h = document.createElement('h4'); h.textContent = label;
+    const b = document.createElement('div'); b.className = 'body'; const c = src.cloneNode(true); c.removeAttribute('id'); b.append(c);
+    d.append(h, b); requestAnimationFrame(() => d.classList.add('on')); return true;
   };
   T.zoom = (scale, originSel, ms = 200, targetSel = '#game', anchor) => {
     const t = document.querySelector(targetSel); if (!t) return;
@@ -154,7 +180,7 @@ async function reveal(page, Hh, take, opts = {}) {
   await page.evaluate(() => window.__tr.cover(false));
   Hh.t0 = Date.now();
   const heads = (take.head || []).map((h) => ({ ...h }));
-  await page.evaluate((cfg) => window.__tr.start(cfg), { heads, cues: makeCues(take.vo, take.dur), badge: opts.badge !== false, cursor: opts.cursor !== false });
+  await page.evaluate((cfg) => window.__tr.start(cfg), { heads, cues: [], badge: opts.badge !== false, cursor: opts.cursor !== false });
 }
 
 function detectT0(webm) {
@@ -191,50 +217,66 @@ const termHtml = (lines) => `<!doctype html><meta charset=utf-8><body style="mar
 const dlgZoom = (page, sel, k = 1.3, dy = -30) => page.evaluate(([q, kk, y]) => { const b = document.querySelector(q); b.style.transition = 'transform .25s cubic-bezier(.2,.8,.2,1)'; b.style.transform = `translateY(${y}px) scale(${kk})`; }, [sel, k, dy]);
 
 const TAKES = {
+  // Oversized hook graphic. The numbers are read from the live mission state.
+  async '01a-hook'(page, Hh, take) {
+    const st = await api('POST', '/missions/oxygen-crisis/start', {});
+    await page.setContent(`<!doctype html><meta charset=utf-8><style>html,body{margin:0;height:100%;background:#0B1018}</style><body><div style="position:fixed;inset:0;display:grid;place-items:center;text-align:center;background:radial-gradient(1300px 760px at 50% 46%,#3a1417 0%,#0B1018 72%)"><div id="g" style="transform:scale(.94);opacity:0;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .12s"><div style="font:700 560px/.88 'Space Grotesk',sans-serif;color:#F05C50;letter-spacing:-.02em">${st.affected}/${st.total}</div><div style="font:700 120px/1 'Space Grotesk',sans-serif;color:#F5EFE4;letter-spacing:.05em">CREW AT RISK</div><div style="margin-top:30px;font:500 34px 'IBM Plex Mono',monospace;color:#E8AC58;letter-spacing:.22em">OXYGEN FAILURE · TRAINING SIMULATION</div></div></div>`);
+    await page.evaluate(() => window.__tr.ensure()); await sleep(500);
+    await reveal(page, Hh, take, { cursor: false, badge: false });
+    await page.evaluate(() => { const g = document.getElementById('g'); g.style.opacity = 1; g.style.transform = 'none'; });
+    await Hh.at(2.9);
+  },
+
   async '01-cold'(page, Hh, take) {
     await openMission(page);
     await page.waitForSelector('.sys.CRITICAL', { timeout: 50000 }); // wait until the APP says oxygen is critical
     await page.evaluate(() => { document.querySelector('.coach')?.remove(); window.__tr.ensure(); const t = document.querySelector('#game'); t.style.transformOrigin = '0 120px'; t.style.transform = 'scale(1.55)'; });
     await reveal(page, Hh, take, { cursor: false });
-    await Hh.at(3.4);
+    await Hh.at(2.9);
   },
 
   async '02-twist'(page, Hh, take) {
-    await openMission(page); await sleep(4000);
+    await openMission(page); await sleep(3500);
     await reveal(page, Hh, take);
-    await Hh.click(FAIL, 400); await sleep(250);
-    await Hh.tr('zoom', 1.3, '#inspector', 220, '#game', 'tr'); await sleep(350);
-    await page.evaluate(() => window.__tr.outline('#inspector .eval-row:first-of-type', { tone: 'bad', pad: 8 }));
-    await Hh.at(4.5);
+    await Hh.at(0.5); await Hh.click(FAIL, 500);
+    await sleep(250); await Hh.tr('zoom', 1.3, '#inspector', 220, '#game', 'tr');
+    await Hh.at(4.9); await page.evaluate(() => window.__tr.outline('#inspector .eval-row:first-of-type', { tone: 'bad', pad: 8 }));
+    await Hh.at(6.5);
   },
 
   async '03-title'(page, Hh, take) {
-    await page.goto(BRIDGE + '/'); await page.waitForSelector('.mission-card[data-id="oxygen-crisis"]'); await sleep(2200);
+    await page.goto(BRIDGE + '/'); await page.waitForSelector('.mission-card[data-id="oxygen-crisis"]'); await sleep(2000);
     await page.evaluate(() => {
       window.__tr.ensure();
       const c = document.createElement('div'); c.id = 'tr-title';
-      c.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:rgba(11,16,24,.99);z-index:2147483000';
-      c.innerHTML = '<div style="text-align:center"><div id="tr-lock" style="clip-path:inset(0 100% 0 0);transform:translateX(-10px);transition:clip-path .7s cubic-bezier(.2,.8,.2,1),transform .7s cubic-bezier(.2,.8,.2,1)"><img src="/assets/brand/logo/ship-happens-lockup-light.svg" width="900"></div><div id="tr-fs" style="margin-top:26px;font:500 30px \'IBM Plex Mono\',monospace;letter-spacing:.18em;color:#A6C99B;opacity:0;transition:opacity .3s">SELF-HOSTED FLAGSMITH</div></div>';
+      c.style.cssText = 'position:fixed;inset:0;overflow:hidden;background:radial-gradient(1000px 600px at 78% 90%,#22313c 0%,#0B1018 70%);z-index:2147483000';
+      c.innerHTML = '<img id="tr-hero" src="/assets/brand/illustrations/orbital-hero-overlay.svg" style="position:absolute;right:-120px;bottom:-90px;width:1450px;opacity:0;transform:translate(90px,50px) scale(1.07);transition:transform 3s cubic-bezier(.2,.7,.2,1),opacity .6s">'
+        + '<div style="position:absolute;left:170px;top:50%;transform:translateY(-52%)"><div id="tr-lock" style="clip-path:inset(0 100% 0 0);transform:translateX(-10px);transition:clip-path .7s cubic-bezier(.2,.8,.2,1),transform .7s cubic-bezier(.2,.8,.2,1)"><img src="/assets/brand/logo/ship-happens-lockup-light.svg" width="860"></div>'
+        + '<div id="tr-tag" style="margin-top:30px;font:500 30px \'IBM Plex Mono\',monospace;letter-spacing:.14em;color:#F5EFE4;opacity:0;transition:opacity .35s">THE FIRST RELEASE YOU\'LL HAVE TO SURVIVE.</div>'
+        + '<div id="tr-fs" style="margin-top:16px;font:500 26px \'IBM Plex Mono\',monospace;letter-spacing:.2em;color:#A6C99B;opacity:0;transition:opacity .35s">SELF-HOSTED FLAGSMITH</div></div>';
       document.documentElement.append(c);
     });
-    await reveal(page, Hh, take, { cursor: false });
-    await page.evaluate(() => { const l = document.getElementById('tr-lock'); l.style.clipPath = 'inset(0 0 0 0)'; l.style.transform = 'none'; setTimeout(() => (document.getElementById('tr-fs').style.opacity = 1), 650); });
-    await Hh.at(2.7);
+    await reveal(page, Hh, take, { cursor: false, badge: false });
+    await page.evaluate(() => { const h = document.getElementById('tr-hero'); h.style.opacity = 1; h.style.transform = 'none'; const l = document.getElementById('tr-lock'); l.style.clipPath = 'inset(0 0 0 0)'; l.style.transform = 'none'; setTimeout(() => (document.getElementById('tr-tag').style.opacity = 1), 650); setTimeout(() => (document.getElementById('tr-fs').style.opacity = 1), 1000); });
+    await Hh.at(2.9);
     await page.evaluate(() => { const c = document.getElementById('tr-title'); c.style.transition = 'opacity .2s'; c.style.opacity = 0; setTimeout(() => c.remove(), 220); window.__tr.cursor = true; });
-    await Hh.at(3.4); await Hh.glide('.mission-card[data-id="oxygen-crisis"]', 900);
-    await Hh.at(5.2); await Hh.click('.mission-card[data-id="oxygen-crisis"]', 200);
-    await Hh.at(7.4);
+    await page.mouse.move(1100, 300); Hh.x = 1100; Hh.y = 300;
+    await Hh.at(3.0); await Hh.glide('.mission-card[data-id="oxygen-crisis"]', 800);
+    await Hh.at(4.4); await Hh.click('.mission-card[data-id="oxygen-crisis"]', 150);
+    await Hh.at(5.8);
   },
 
+  // Two real inspectors, side by side (each panel is the app's own rendered inspector, enlarged).
   async '04-compare'(page, Hh, take) {
     await openMission(page); await sleep(2500);
+    const nameF = (await page.locator(FAIL).first().locator('.name').innerText()).toUpperCase();
+    const nameO = (await page.locator(OK).first().locator('.name').innerText()).toUpperCase();
     await reveal(page, Hh, take);
-    await Hh.at(0.4); await Hh.click(FAIL, 700);
-    await sleep(250); await Hh.tr('zoom', 1.3, '#inspector', 220, '#game', 'tr');
-    await Hh.at(5.0); await Hh.tr('zoom', 1, null, 160);
-    await Hh.at(5.3); await Hh.click(OK, 700);
-    await sleep(250); await Hh.tr('zoom', 1.3, '#inspector', 220, '#game', 'tr');
-    await Hh.at(11.6);
+    await Hh.at(0.3); await Hh.click(FAIL, 500);
+    await Hh.at(1.3); await Hh.tr('cmp', 'l', '#inspector', `${nameF} · FAILING`, '#F05C50');
+    await Hh.at(2.7); await Hh.click(OK, 600);
+    await Hh.at(3.9); await Hh.tr('cmp', 'r', '#inspector', `${nameO} · STABLE`, '#A6C99B');
+    await Hh.at(9.9);
   },
 
   async '05-cause'(page, Hh, take) {
@@ -242,22 +284,22 @@ const TAKES = {
     await page.evaluate(() => { document.querySelector('.coach')?.remove(); document.querySelector('.col-console').scrollIntoView({ block: 'start' }); });
     await reveal(page, Hh, take);
     await page.evaluate(() => window.__tr.outline('#features .feature:first-child .switch', { tone: 'warn', pad: 6 }));
-    await Hh.at(4.2);
+    await Hh.at(4.6);
     await page.evaluate(() => { document.querySelector('#segments').scrollIntoView({ block: 'center', behavior: 'instant' }); });
     await sleep(200);
-    await page.evaluate(() => { window.__tr.zoom(1.3, '#segments .segment:first-child', 1); setTimeout(() => window.__tr.zoom(1.35, '#segments .segment:first-child', 4500), 60); setTimeout(() => window.__tr.outline('#segments .segment:first-child code', { tone: 'warn', underline: true, pad: 2 }), 320); });
-    await Hh.at(13.6);
+    await page.evaluate(() => { window.__tr.zoom(1.3, '#segments .segment:first-child', 1); setTimeout(() => window.__tr.zoom(1.35, '#segments .segment:first-child', 6000), 60); setTimeout(() => window.__tr.outline('#segments .segment:first-child code', { tone: 'warn', underline: true, pad: 2 }), 320); });
+    await Hh.at(12.4);
   },
 
   async '06-propose'(page, Hh, take) {
     await openMission(page); await sleep(2000);
     await page.evaluate(() => document.querySelector('#features .feature:first-child').scrollIntoView({ block: 'center', behavior: 'instant' }));
     await reveal(page, Hh, take);
-    await Hh.at(0.5); await Hh.glide(GLOBAL_OFF, 900);
-    await Hh.at(2.6); await Hh.glide('select[data-sel="oxygen_filter_v2"]', 800);
-    await Hh.at(4.2); await Hh.glide(OVR_OFF, 800);
-    await Hh.at(8.6); await Hh.click(OVR_OFF, 200); await page.waitForSelector('.impact'); await dlgZoom(page, '#dlgApprove', 1.3);
-    await Hh.at(11.6);
+    await Hh.at(0.3); await Hh.glide(GLOBAL_OFF, 800);
+    await Hh.at(1.7); await Hh.glide('select[data-sel="oxygen_filter_v2"]', 500);
+    await Hh.at(2.5); await Hh.glide(OVR_OFF, 700);
+    await Hh.at(4.2); await Hh.click(OVR_OFF, 150); await page.waitForSelector('.impact'); await dlgZoom(page, '#dlgApprove', 1.25, -20);
+    await Hh.at(6.9);
   },
 
   async '07-blast'(page, Hh, take) {
@@ -265,48 +307,72 @@ const TAKES = {
     await page.click(OVR_OFF); await page.waitForSelector('.impact'); await sleep(500);
     await reveal(page, Hh, take, { cursor: false });
     await dlgZoom(page, '#dlgApprove', 1.25, -20);
-    await Hh.at(1.4); await page.evaluate(() => window.__tr.outline('.impact .rescue', { tone: 'ok', pad: 6 }));
-    await Hh.at(3.8); await page.evaluate(() => window.__tr.outline('.impact .collateral', { tone: 'ok', pad: 6 }));
-    await Hh.at(6.2); await page.evaluate(() => window.__tr.outline('.impact > div:nth-child(3)', { tone: 'cream', pad: 6 }));
-    await Hh.at(13.6);
+    await Hh.at(1.2); await page.evaluate(() => window.__tr.outline('.impact .rescue', { tone: 'ok', pad: 6 }));
+    await Hh.at(3.4); await page.evaluate(() => window.__tr.outline('.impact .collateral', { tone: 'ok', pad: 6 }));
+    await Hh.at(5.4); await page.evaluate(() => window.__tr.outline('.impact > div:nth-child(3)', { tone: 'cream', pad: 6 }));
+    await Hh.at(8.9);
   },
 
+  // Ends just after the approval click; the result is shown by the recovery shots.
   async '08-approve'(page, Hh, take) {
     await openMission(page); await sleep(2000);
     await page.click(OVR_OFF); await page.waitForSelector('.impact'); await sleep(500);
     await reveal(page, Hh, take); await dlgZoom(page, '#dlgApprove', 1.25, -20);
-    await Hh.at(1.5); await page.evaluate(() => window.__tr.outline('#apDiff', { tone: 'warn', pad: 6 }));
-    await Hh.at(6.5); await Hh.glide('#apYes', 900);
-    await Hh.at(8.6); await page.evaluate(() => window.__tr.press()); await sleep(150); await page.click('#apYes');
-    await page.waitForSelector('#dlgDebrief[open]'); await Hh.at(10.4);
-    await page.click('#dbClose'); await sleep(500);
-    await page.evaluate(() => window.__tr.outline('#log > div:first-child', { tone: 'ok', pad: 6 }));
-    await Hh.at(14.6);
+    await Hh.at(1.0); await page.evaluate(() => window.__tr.outline('#apDiff', { tone: 'warn', pad: 6 }));
+    await Hh.at(3.4); await Hh.glide('#apYes', 1000);
+    await Hh.at(6.4); await page.evaluate(() => window.__tr.press()); await sleep(150); await page.click('#apYes');
+    await page.waitForSelector('#dlgDebrief[open]'); await sleep(300); await page.evaluate(() => document.querySelector('#dlgDebrief').close());
+    await Hh.at(8.4);
   },
 
-  async '09a-recover'(page, Hh, take) {
-    await openMission(page); await sleep(9000);
+  async '09a-before'(page, Hh, take) {
+    await openMission(page); await sleep(7000);
+    const aff = (await page.locator('#affected').innerText()).trim();
+    take = { ...take, head: [{ a: 0.15, b: 2, text: `${aff} CREW AT RISK`, tone: 'bad', pos: 'tr' }] };
+    await page.evaluate(() => { document.querySelector('.coach')?.remove(); window.__tr.ensure(); });
+    await reveal(page, Hh, take, { cursor: false });
+    await Hh.tr('zoom', 2.3, '#affected', 200, '#game', 'tr');
+    await Hh.at(2.4);
+  },
+
+  async '09b-applied'(page, Hh, take) {
+    await openMission(page); await sleep(6000);
     await page.click(OVR_OFF); await page.waitForSelector('.impact'); await sleep(300);
     await reveal(page, Hh, take);
-    await Hh.at(0.2); await page.evaluate(() => window.__tr.press()); await sleep(120); await page.click('#apYes');
-    await page.waitForSelector('#dlgDebrief[open]'); await sleep(250); await page.click('#dbClose');
-    await Hh.at(4.6);
+    // approval really takes ~1.4 s (several Flagsmith Admin API calls): the dialog shows "Working…" until the debrief opens
+    await Hh.at(0.15); await page.evaluate(() => window.__tr.press()); await sleep(100); await page.click('#apYes');
+    await page.waitForSelector('#dlgDebrief[open]'); await page.evaluate(() => document.querySelector('#dlgDebrief').close());
+    await page.evaluate(() => { window.__tr.zoom(1.9, '#log > div:first-child', 260, '#game', 'tr'); });
+    await sleep(380); await page.evaluate(() => window.__tr.outline('#log > div:first-child', { tone: 'ok', pad: 6 }));
+    await Hh.at(4.0);
   },
 
-  async '09c-grade'(page, Hh, take) {
+  async '09c-after'(page, Hh, take) {
+    await openMission(page); await sleep(8000);
+    await fixViaApi(); await page.waitForSelector('#dlgDebrief[open]'); await page.evaluate(() => document.querySelector('#dlgDebrief').close());
+    await sleep(1100);
+    const aff = (await page.locator('#affected').innerText()).trim();
+    take = { ...take, head: [{ a: 0.2, b: 3, text: `${aff} CREW AT RISK`, tone: 'ok', pos: 'tr' }] };
+    await reveal(page, Hh, take, { cursor: false });
+    await Hh.tr('zoom', 2.3, '#affected', 200, '#game', 'tr');
+    await Hh.at(1.5); await Hh.tr('zoom', 1.7, '#vessel', 250, '#game');
+    await Hh.at(3.4);
+  },
+
+  async '09d-grade'(page, Hh, take) {
     await openMission(page); await sleep(7000);
     await fixViaApi(); await page.waitForSelector('#dlgDebrief[open]'); await sleep(900);
     await reveal(page, Hh, take, { cursor: false }); await dlgZoom(page, '#dlgDebrief', 1.35);
-    await Hh.at(4.6);
+    await Hh.at(3.8);
   },
 
-  async '09b-evidence'(page, Hh, take) {
+  async '09e-evidence'(page, Hh, take) {
     await openMission(page); await sleep(2000);
-    await fixViaApi(); await sleep(1500); await page.evaluate(() => document.querySelector('#dlgDebrief')?.close());
+    await fixViaApi(); await page.waitForSelector('#dlgDebrief[open]'); await page.evaluate(() => document.querySelector('#dlgDebrief').close()); await sleep(600);
     await reveal(page, Hh, take);
     await Hh.at(0.2); await Hh.click('.crew-card.saved', 500);
     await sleep(300); await page.evaluate(() => { window.__tr.zoom(1.3, '#inspector', 220, '#game', 'tr'); setTimeout(() => window.__tr.outline('#inspector .eval-row:first-of-type .reason', { tone: 'ok', pad: 6 }), 350); });
-    await Hh.at(4.6);
+    await Hh.at(3.8);
   },
 
   async '10-dashboard'(page, Hh, take) {
@@ -317,17 +383,17 @@ const TAKES = {
     await page.click('text=oxygen_filter_v2 >> nth=0'); await sleep(1200);
     await page.locator('text="Segment Overrides" >> visible=true').first().click(); await sleep(1200);
     await reveal(page, Hh, take, { cursor: false });
-    await Hh.at(1.0);
-    await page.evaluate(() => { const el = [...document.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent.trim() === 'legacy-suits'); if (el) window.__tr.outline(el.closest('div[class]') || el, { tone: 'warn', pad: 10 }); });
-    await Hh.at(11.6);
+    await Hh.at(1.6);
+    await page.evaluate(() => { const el = [...document.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent.trim() === 'legacy-suits'); if (el) window.__tr.spot(el.closest('div[class]') || el, { tone: 'warn', pad: 12 }); });
+    await Hh.at(11.4);
   },
 
   async '11a-missions'(page, Hh, take) {
     await page.goto(BRIDGE + '/'); await page.waitForSelector('.mission-card[data-id="checkout-meltdown"]'); await sleep(2200);
     await page.mouse.move(1000, 300); Hh.x = 1000; Hh.y = 300;
     await reveal(page, Hh, take);
-    await Hh.at(0.5); await Hh.glide('.mission-card[data-id="oxygen-crisis"]', 800); await Hh.at(2.0); await Hh.glide('.mission-card[data-id="checkout-meltdown"]', 800);
-    await Hh.at(4.6);
+    await Hh.at(0.2); await Hh.glide('.mission-card[data-id="oxygen-crisis"]', 600); await Hh.at(1.0); await Hh.glide('.mission-card[data-id="checkout-meltdown"]', 600);
+    await Hh.at(2.4);
   },
 
   async '11b-checkout'(page, Hh, take) {
@@ -335,21 +401,21 @@ const TAKES = {
     await page.evaluate(() => document.querySelector('.coach')?.remove());
     await reveal(page, Hh, take, { cursor: false });
     await Hh.at(0.4); await page.evaluate(() => window.__tr.outline('#affected', { tone: 'bad', pad: 8 }));
-    await Hh.at(4.6);
+    await Hh.at(3.4);
   },
 
   async '11c-json'(page, Hh, take) {
     const m = JSON.parse(fs.readFileSync(path.join(ROOT, 'missions', 'checkout-meltdown.json'), 'utf8'));
     const j = (o) => JSON.stringify(o).replace(/":/g, '": ').replace(/,"/g, ', "');
     const sg = m.segments[0], fl = m.failures[0];
-    // a verbatim excerpt of the real mission file, re-indented so it fits on screen (values are taken from the parsed file)
+    // an excerpt of the real mission file, re-indented so it fits on screen (values are taken from the parsed file)
     const excerpt = [`"segments": [{`, `  "name": ${j(sg.name)},`, `  "conditions": [${j(sg.conditions[0])}]`, `}],`, `"failures": [{`,
       `  "feature": ${j(fl.feature)}, "whenEnabled": ${fl.whenEnabled},`, `  "identity": ${j(fl.identity)},`, `  "effect": ${j(fl.effect)}`, `}]`].join('\n');
     await page.setContent(`<!doctype html><meta charset=utf-8><body style="margin:0;background:#0B1018"><pre id="p" style="position:absolute;left:120px;top:270px;margin:0;font:500 32px/1.55 'IBM Plex Mono',monospace;color:#F5EFE4;white-space:pre"></pre>`);
     await page.evaluate((txt) => { document.getElementById('p').textContent = txt; }, excerpt);
     await reveal(page, Hh, take, { cursor: false });
     await Hh.at(1.0); await page.evaluate(() => window.__tr.outline('#p', { tone: 'ok', pad: 18 }));
-    await Hh.at(4.6);
+    await Hh.at(4.4);
   },
 
   async '12-experiment'(page, Hh, take) {
@@ -358,42 +424,49 @@ const TAKES = {
     await page.goto(`${FS}/project/1/environment/${key}/features`); await sleep(3500);
     await page.click('text=briefing_style >> nth=0'); await sleep(1500);
     await reveal(page, Hh, take, { cursor: false });
-    await Hh.at(3.3);
-    await page.keyboard.press('Escape'); await sleep(600);
-    await page.click('text=Experiments >> nth=0'); await sleep(2200);
-    await page.click('text=Coach overlay vs no overlay'); await sleep(3500);
-    await page.evaluate(() => { document.querySelector('#app, body').scrollTo?.(0, 0); window.__tr.zoom(1.06, null, 4000, 'body'); });
-    await Hh.at(13.6);
+    await Hh.at(2.9);
+    await page.keyboard.press('Escape'); await sleep(400);
+    await page.click('text=Experiments >> nth=0'); await sleep(1300);
+    await page.click('text=Coach overlay vs no overlay'); await sleep(2200);
+    await page.evaluate(() => { document.body.style.zoom = '1.28'; const h = [...document.querySelectorAll('h2,h3,h4,h5')].find((e) => e.textContent.trim() === 'Results'); if (h) h.scrollIntoView({ block: 'start', behavior: 'instant' }); window.scrollBy(0, -190); });
+    await Hh.at(11.4);
   },
 
+  // Real output of the skill's demo run, shown as five labelled steps.
   async '13-cli'(page, Hh, take) {
     const cap = fs.readFileSync(path.join(ROOT, 'docs', 'trailer', 'cli-capture.txt'), 'utf8').split('\n').map((l) => l.replace(/\s*\(~?\d+ tokens, proxy\)/, '').replace(/ \| CLI output chars: \d+/, '').replace(/ in environment \S+ \(\S+\)/, ''));
     const idx = (re) => cap.map((l, i) => (re.test(l) ? i : -1)).filter((i) => i >= 0);
     const pair = (i) => [cap[i], cap[i + 1]];
-    const evals = idx(/^\$ flagsmith eval oxygen_filter_v2 --identity crew_04/);   // first = before the fix, last = verification
-    const script = [
-      ['== investigate', ...pair(evals[0])],
-      ['== read the rule', ...pair(idx(/^\$ flagsmith segment get legacy-suits/)[0])],
-      ['== propose, then STOP for human approval', cap.find((l) => /^flagsmith flag update .* --yes/.test(l)).replace(/ +# rollback.*/, '')],
-      ['== apply, after approval', ...pair(idx(/^\$ flagsmith flag update/)[0])],
-      ['== verify: the affected crew member now', ...pair(evals[evals.length - 1])],
-      [cap.find((l) => /^CLI calls/.test(l))],
+    const evals = idx(/^\$ flagsmith eval oxygen_filter_v2 --identity crew_04/);
+    const steps = [
+      ['1', 'EVALUATE', pair(evals[0])],
+      ['2', 'READ THE RULE', pair(idx(/^\$ flagsmith segment get legacy-suits/)[0])],
+      ['3', 'PROPOSE, THEN WAIT FOR APPROVAL', [cap.find((l) => /^flagsmith flag update .* --yes/.test(l)).replace(/ +# rollback.*/, '')]],
+      ['4', 'APPLY', pair(idx(/^\$ flagsmith flag update/)[0])],
+      ['5', 'VERIFY', pair(evals[evals.length - 1])],
     ];
-    await page.setContent(termHtml());
+    const summary = cap.find((l) => /^CLI calls/.test(l));
+    await page.setContent(`<!doctype html><meta charset=utf-8><body style="margin:0;background:#0B1018"><div id="t" style="position:absolute;left:120px;top:210px;right:120px;font:500 25px/1.4 'IBM Plex Mono',monospace;color:#F5EFE4"></div>`);
     await reveal(page, Hh, take, { cursor: false });
-    const flat = script.flat();
-    await page.evaluate(async (L) => {
+    await page.evaluate(async ([S, sum]) => {
       const t = document.getElementById('t'); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-      for (const line of L) {
-        const d = document.createElement('div'); t.append(d);
-        d.style.color = line.startsWith('==') ? '#A6C99B' : line.startsWith('$') ? '#F5EFE4' : line.startsWith('CLI calls') ? '#A6C99B' : '#E8AC58';
-        if (line.startsWith('==')) d.style.marginTop = '10px';
-        const type = line.startsWith('$') || line.startsWith('flagsmith');
-        if (type) { for (const ch of line) { d.textContent += ch; await sleep(9); } } else d.textContent = line;
-        await sleep(type ? 140 : 70);
+      let prev = null;
+      for (const [n, title, lines] of S) {
+        if (prev) prev.style.opacity = 0.45;
+        const b = document.createElement('div'); b.style.cssText = 'margin:0 0 12px;padding:8px 16px 8px 70px;border-left:5px solid #F47A59;position:relative;border-radius:4px;background:rgba(244,122,89,.08)';
+        b.innerHTML = `<span style="position:absolute;left:16px;top:8px;width:36px;height:36px;border-radius:50%;background:#F47A59;color:#1a0d08;display:grid;place-items:center;font:700 22px 'Space Grotesk',sans-serif">${n}</span><div style="font:700 20px 'Space Grotesk',sans-serif;letter-spacing:.16em;color:#F47A59;margin-bottom:2px">${title}</div>`;
+        t.append(b); prev = b;
+        for (const line of lines) {
+          const d = document.createElement('div'); b.append(d);
+          d.style.color = line.startsWith('$') || line.startsWith('flagsmith') ? '#F5EFE4' : '#E8AC58';
+          if (line.startsWith('$') || line.startsWith('flagsmith')) { for (const ch of line) { d.textContent += ch; await sleep(8); } await sleep(110); } else { d.textContent = line; await sleep(60); }
+        }
+        await sleep(160);
       }
-    }, flat);
-    await Hh.at(10.6);
+      if (prev) prev.style.opacity = 1;
+      const f = document.createElement('div'); f.textContent = sum; f.style.cssText = 'margin-top:10px;font:600 28px "IBM Plex Mono",monospace;color:#A6C99B'; t.append(f);
+    }, [steps, summary]);
+    await Hh.at(11.4);
   },
 
   async '14-end'(page, Hh, take) {
@@ -404,10 +477,10 @@ const TAKES = {
     await page.evaluate(() => {
       const c = document.createElement('div');
       c.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#0B1018;opacity:0;transition:opacity .27s linear;z-index:2147483000';
-      c.innerHTML = '<div style="text-align:center"><img src="/assets/brand/logo/ship-happens-lockup-light.svg" width="860"><div style="margin-top:34px;font:700 54px \'Space Grotesk\',sans-serif;letter-spacing:.04em;color:#F5EFE4">BREAK IT HERE. NOT IN PRODUCTION.</div><div style="margin-top:22px;font:500 28px \'IBM Plex Mono\',monospace;letter-spacing:.12em;color:#A6C99B">OPEN SOURCE · SELF-HOSTED FLAGSMITH · TRAINING ONLY</div><div style="margin-top:14px;font:500 28px \'IBM Plex Mono\',monospace;color:#F5EFE4">github.com/Akshtale/Ship-Happens</div></div>';
+      c.innerHTML = '<div style="text-align:center"><img src="/assets/brand/logo/ship-happens-lockup-light.svg" width="760"><div style="margin-top:30px;font:700 56px \'Space Grotesk\',sans-serif;letter-spacing:.04em;color:#F5EFE4">BREAK IT HERE. NOT IN PRODUCTION.</div><div style="margin-top:34px;font:500 50px \'IBM Plex Mono\',monospace;color:#F5EFE4">github.com/Akshtale/Ship-Happens</div><div style="margin-top:22px;font:500 26px \'IBM Plex Mono\',monospace;letter-spacing:.14em;color:#A6C99B">OPEN SOURCE · SELF-HOSTED FLAGSMITH · TRAINING ONLY</div></div>';
       document.documentElement.append(c); requestAnimationFrame(() => requestAnimationFrame(() => (c.style.opacity = 1)));
     });
-    await Hh.at(6.6);
+    await Hh.at(6.9);
   },
 };
 
@@ -429,7 +502,7 @@ const TAKES = {
     console.log(`${take.id}: t0=${t0.toFixed(2)}s dur=${take.dur}s (${((Date.now() - t) / 1000).toFixed(0)}s wall)`);
   }
   await browser.close();
-  if (!only.length) {
+  if (BEATS.every((b) => fs.existsSync(path.join(CLIPS, b.id + '.mp4')))) {
     const list = BEATS.map((b) => `file '${path.join(CLIPS, b.id + '.mp4')}'`).join('\n');
     fs.writeFileSync(path.join(OUT, 'list.txt'), list);
     cp.execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(OUT, 'list.txt'), '-c', 'copy', path.join(OUT, 'ship-happens-trailer.mp4')]);

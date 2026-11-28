@@ -86,8 +86,15 @@ async function enter(id) {
   announce(`Mission started. ${state.snap.affected} of ${state.snap.total} crew affected.`);
 }
 
+// A poll that was already in flight when an action completed can return STALE state after the action's fresh state.
+// Without this guard the status flips resolved -> running -> resolved and the debrief opens a second time.
+let stateVersion = 0;
 async function refresh() {
-  try { state.snap = await api('GET', `/missions/${state.mission}/state`); } catch { return; }
+  const v = ++stateVersion;
+  let next;
+  try { next = await api('GET', `/missions/${state.mission}/state`); } catch { return; }
+  if (v !== stateVersion) return; // superseded by a newer response or an applied action
+  state.snap = next;
   render(); onStatus();
 }
 
@@ -204,7 +211,7 @@ $('#apYes').onclick = async () => {
       dlg.approve.close(); return showTitle();
     }
     const r = await api('POST', `/missions/${state.mission}/actions`, { proposalId: pending.proposalId, approver: 'engineer' });
-    state.snap = r.state; beep(r.affectedAfter < r.affectedBefore ? 784 : 180, 0.2, 'triangle', 0.05);
+    stateVersion++; state.snap = r.state; beep(r.affectedAfter < r.affectedBefore ? 784 : 180, 0.2, 'triangle', 0.05);
     dlg.approve.close(); render(); await loadConsole(); onStatus();
   } catch (e) { dlg.approve.close(); toast(e.message, 'error'); } finally { btn.disabled = false; }
 };

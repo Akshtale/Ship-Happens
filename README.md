@@ -11,7 +11,7 @@ A new feature shipped. It works for most people. For a specific group it is kill
 
 | | |
 |---|---|
-| ▶ **Demo trailer** | 2:20 picture-locked cut built from real captures: cue sheet [`docs/trailer/CUE_SHEET.md`](docs/trailer/CUE_SHEET.md), conformed voiceover [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt), subtitles [`docs/trailer/ship-happens-trailer.srt`](docs/trailer/ship-happens-trailer.srt). Rebuild with `scripts/trailer/make-trailer.js` |
+| ▶ **Demo trailer** | 2:05, built from real captures: dialogue [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt), cue sheet [`docs/trailer/CUE_SHEET.md`](docs/trailer/CUE_SHEET.md). Rebuild with `scripts/trailer/` (see below) |
 | 🧪 **Flagsmith experiment screenshots** | [`docs/screenshots/`](docs/screenshots) (taken from the real Flagsmith dashboard) |
 | ✅ **Tests** | 32 tests: 27 end-to-end against live Flagsmith + 5 unit (`npm test`) |
 
@@ -107,14 +107,19 @@ The `🎲 Chaos Director` card generates a **new** incident from seeded template
 
 ## The demo trailer
 
-The 2:20 trailer is not edited by hand: every shot is captured from the running app or the real Flagsmith dashboard by [`scripts/trailer/make-trailer.js`](scripts/trailer/make-trailer.js) (Playwright, 1080p/30fps). Each take is trimmed to the exact frame, captions are burned in from the same cue data as the SRT, and nothing on screen is a mock-up: counts, grades and evaluations are whatever that run rendered. The footage is silent; voice, music and SFX are added in the edit following the cue sheet.
+The 2:05 trailer is not edited by hand. Every shot is captured from the running app or the real Flagsmith dashboard by [`scripts/trailer/make-trailer.js`](scripts/trailer/make-trailer.js) (Playwright, 1080p/30fps). Each take is trimmed to the exact frame; nothing on screen is a mock-up: counts, grades and evaluations are read from the app, and the side-by-side panels are the app's own rendered inspectors.
+
+Three characters share the dialogue (MISSION CONTROL, SHIP COMPUTER, THE ENGINEER); every technical line is checked against what the app does, and two lines of the originally supplied script were corrected because they overstated it (see the header of [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt)).
 
 ```bash
-NODE_PATH=$(npm root -g) STUB_FLAGSMITH_UI_FLAGS=1 node scripts/trailer/make-trailer.js   # all takes -> docs/trailer/build/ (git-ignored)
-node scripts/trailer/make-docs.js                                                          # SRT, cue sheet, voiceover
+NODE_PATH=$(npm root -g) STUB_FLAGSMITH_UI_FLAGS=1 node scripts/trailer/make-trailer.js   # picture: all takes -> docs/trailer/build/ (git-ignored)
+python3 scripts/trailer/synth-audio.py                                                    # original music bed + SFX (no samples, no licences)
+python3 scripts/trailer/make-voices.py --engine kokoro                                    # or --engine elevenlabs: one file per dialogue line (run on your machine)
+node scripts/trailer/mix-audio.js                                                         # duck, master to -14 LUFS, build clean + captioned cuts and the SRT
+node scripts/trailer/make-docs.js                                                         # dialogue script + cue sheet
 ```
 
-Two lines of the supplied voiceover were corrected because they overstated the app (before the fix both crew members evaluate identically; the blast-radius preview is an estimate). See the header of [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt).
+Without voice files the mixer still produces a music-and-SFX cut, lists exactly which lines are missing, writes an *estimated* SRT, and refuses to burn captions that would be timed to guesses. `make-voices.py` was written against Kokoro's and ElevenLabs' documented APIs but could not be run where the trailer was built, so it is untested.
 
 ## Tests, security, supply chain
 
