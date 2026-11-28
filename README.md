@@ -13,7 +13,7 @@ A new feature shipped. It works for most people. For a specific group it is kill
 |---|---|
 | ▶ **Demo trailer** | 2:05, built from real captures: dialogue [`docs/trailer/VOICEOVER.txt`](docs/trailer/VOICEOVER.txt), cue sheet [`docs/trailer/CUE_SHEET.md`](docs/trailer/CUE_SHEET.md). Rebuild with `scripts/trailer/` (see below) |
 | 🧪 **Flagsmith experiment screenshots** | [`docs/screenshots/`](docs/screenshots) (taken from the real Flagsmith dashboard) |
-| ✅ **Tests** | 34 tests: 28 end-to-end against live Flagsmith + 6 unit (`npm test`) |
+| ✅ **Tests** | 36 tests: 30 end-to-end against live Flagsmith + 6 unit (`npm test`) |
 
 ## Run it (one command)
 
@@ -123,7 +123,7 @@ Without voice files the mixer still produces a music-and-SFX cut, lists exactly 
 
 ## Tests, security, supply chain
 
-- `npm test`: 34 tests: Flagsmith-driven outcomes, grading, validation, hints, Director self-check, postmortem, experiment assignment and variant key, plus the security regressions below. CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- `npm test`: 36 tests: Flagsmith-driven outcomes, grading, validation, hints, Director self-check, postmortem, experiment assignment and variant key, plus the security regressions below. CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 - Hardening (details and history in [`SECURITY.md`](SECURITY.md)): **server-issued single-use approvals** (the applied action is the stored one), **Host allow-list against DNS rebinding**, **no HTTP endpoint returns a credential** (master keys are minted by `docker compose exec … cli-env.js` and rotated), strict CSP, whitelist validation, body and rate limits, non-root read-only container, loopback-only ports. An earlier revision had a master-key endpoint and a client-asserted approval flag; a security review caught it and both were removed, with tests that attack them.
 - Zero npm runtime dependencies; vendored OFL fonts and pinned images are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md). Dependabot watches the images.
 

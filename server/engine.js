@@ -288,13 +288,23 @@ class Engine {
       const seg = m.segments.find((x) => x.name === a.segment);
       affected = m.population.filter((p) => seg.conditions.every((c) => SEG_OPS[c.operator] && p.traits[c.property] !== undefined && SEG_OPS[c.operator](p.traits[c.property], c.value)));
     }
-    const failing = new Set(snap ? snap.crew.filter((c) => c.failing).map((c) => c.id) : []);
+    if (!snap) return { estimate: true, available: false, scope: a.type === 'set_flag' ? 'everyone' : `segment "${a.segment}"`, count: affected.length, total: m.population.length, crew: [], rescues: null, collateral: null, breaks: null };
+    // Predict each identity's outcome locally: only the targeted feature changes, only for identities in scope.
+    const inScope = new Set(affected.map((p) => p.id));
+    const rows = snap.crew.map((c) => {
+      const flagOn = (name, id) => (name === a.feature && inScope.has(id)) ? a.enabled : !!(c.flags[name] && c.flags[name].enabled);
+      const failsWith = (on) => m.failures.some((f) => f.whenEnabled === on(f.feature) && OPS[f.identity.op](c.traits[f.identity.trait], f.identity.value));
+      const after = failsWith((n) => flagOn(n, c.id));
+      const changed = inScope.has(c.id) && !!(c.flags[a.feature] && c.flags[a.feature].enabled) !== a.enabled;
+      return { id: c.id, label: c.label, failing: c.failing, inScope: inScope.has(c.id), rescued: c.failing && !after, breaks: !c.failing && after, loses: changed && !c.failing && !after };
+    });
     return {
-      estimate: true, scope: a.type === 'set_flag' ? 'everyone' : `segment "${a.segment}"`,
+      estimate: true, available: true, scope: a.type === 'set_flag' ? 'everyone' : `segment "${a.segment}"`,
       count: affected.length, total: m.population.length,
-      crew: affected.map((p) => ({ id: p.id, label: p.label, failing: failing.has(p.id) })),
-      rescues: affected.filter((p) => failing.has(p.id)).length,
-      collateral: affected.filter((p) => !failing.has(p.id)).length,
+      crew: rows.filter((r) => r.inScope || r.rescued || r.breaks).map((r) => ({ id: r.id, label: r.label, failing: r.failing, rescued: r.rescued, breaks: r.breaks })),
+      rescues: rows.filter((r) => r.rescued).length,
+      collateral: rows.filter((r) => r.loses || r.breaks).length,
+      breaks: rows.filter((r) => r.breaks).length,
     };
   }
 

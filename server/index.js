@@ -152,9 +152,10 @@ function serveStatic(req, res, url) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
   const ip = req.socket.remoteAddress || '';
   try {
+    let url;
+    try { url = new URL(req.url, 'http://x'); } catch { throw new HttpError(400, 'Bad request URL'); }
     if (!hostAllowed(req)) throw new HttpError(403, 'Host not allowed');
     if (limited(ip, req.method === 'GET' ? 'read' : 'write')) throw new HttpError(429, 'Too many requests');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);

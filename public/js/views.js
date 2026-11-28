@@ -72,7 +72,8 @@ export function renderConsole(featuresEl, segmentsEl, data) {
 }
 
 export function renderImpact(p) {
-  const chips = p.crew.map((c) => `<span class="chip ${c.failing ? 'fix' : 'collateral'}">${mark(c.failing ? 'verified' : 'warning')}${esc(c.label)}</span>`).join('');
+  if (p.available === false) return '<p class="fine">No reliable blast-radius estimate is available yet. Flagsmith will decide the outcome once applied.</p>';
+  const chips = p.crew.map((c) => `<span class="chip ${c.rescued ? 'fix' : 'collateral'}">${mark(c.rescued ? 'verified' : 'warning')}${esc(c.label)}</span>`).join('');
   return `<div class="ico-head mono-caps"><img src="assets/brand/ui/blast-radius-light.svg" alt="" width="18" height="18">Blast radius (estimate)</div><div class="impact">
       <div class="rescue"><span class="mono-caps dim">Would rescue</span><output>${p.rescues}</output></div>
       <div class="collateral"><span class="mono-caps dim">Collateral</span><output>${p.collateral}</output></div>

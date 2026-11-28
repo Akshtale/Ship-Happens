@@ -137,6 +137,28 @@ test('a proposal carries a blast-radius estimate and changes nothing', async () 
   assert.equal((await api('GET', '/missions/oxygen-crisis/state')).body.affected, 5);
 });
 
+test('preview is computed from the proposed change, not just segment membership', async () => {
+  const pv = async (b) => (await api('POST', '/missions/oxygen-crisis/proposals', b)).body.preview;
+  const unrelated = await pv({ type: 'segment_override', feature: 'reactor_autotune', segment: 'legacy-suits', enabled: false });
+  assert.equal(unrelated.rescues, 0, 'an unrelated flag rescues nobody');
+  const harmful = await pv({ type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: true });
+  assert.equal(harmful.rescues, 0, 'enabling the harmful flag rescues nobody');
+  const rollback = await pv({ type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false });
+  assert.equal(rollback.rescues, 5);
+  assert.equal(rollback.collateral, 7);
+});
+
+test('a malformed request URL returns 400 and the server stays up', async () => {
+  const net = require('node:net');
+  const u = new URL(BASE);
+  const raw = await new Promise((resolve) => {
+    const s = net.connect(Number(u.port), u.hostname, () => s.write(`GET //[ HTTP/1.1\r\nHost: ${u.host}\r\nConnection: close\r\n\r\n`));
+    let d = ''; s.on('data', (x) => { d += x; }); s.on('close', () => resolve(d)); s.on('error', () => resolve(d));
+  });
+  assert.ok(/^HTTP\/1\.1 400/.test(raw) || raw === '', 'rejected, not crashed');
+  assert.equal((await api('GET', '/health')).status, 200);
+});
+
 test('hints cost points and are capped', async () => {
   await api('POST', '/missions/oxygen-crisis/reset');
   await api('POST', '/missions/oxygen-crisis/start', {});
