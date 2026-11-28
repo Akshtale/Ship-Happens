@@ -1,8 +1,8 @@
-import { $, $$, api, esc, fmtTime, announce, toast, store, reducedMotion } from './util.js';
+import { $, $$, api, esc, fmtTime, announce, toast, store, reducedMotion, setHtml } from './util.js';
 import { beep, jingle, alarm, isMuted, setMuted } from './audio.js';
 import { startStars } from './stars.js';
 import { renderShip } from './ship.js';
-import { renderSystems, renderCrew, renderInspector, renderLog, renderConsole, renderImpact } from './views.js';
+import { renderSystems, renderCrew, renderInspector, renderLog, renderConsole, renderImpact, mark } from './views.js';
 import { createCoach } from './coach.js';
 
 const EXPERIMENT_MISSION = 'oxygen-crisis';
@@ -14,7 +14,15 @@ function player() {
   if (!id) { id = 'p-' + crypto.randomUUID().slice(0, 12); store.set('sh_player', id); }
   return id;
 }
-const track = (event) => api('POST', '/experiment/event', { player: player(), event }).catch(() => {});
+const track = async (event) => {
+  try {
+    let r = await api('POST', '/experiment/event', { player: player(), event });
+    if (!r.accepted && r.reason === 'not-exposed') { // e.g. the bridge restarted since this player was exposed: re-expose, retry once
+      await api('POST', '/experiment/assign', { player: player() });
+      r = await api('POST', '/experiment/event', { player: player(), event });
+    }
+  } catch { /* experiment is optional */ }
+};
 
 /* ---------------- title screen ---------------- */
 const TRANSMISSION = ['VESSEL: SS PRODUCTION', 'STATUS: CRITICAL', 'LAST DEPLOYMENT: 7 MINUTES AGO', 'CAUSE: UNKNOWN', '', 'YOU ARE THE LAST ENGINEER ONLINE.'].join('\n');
@@ -45,10 +53,13 @@ async function showTitle() {
     await new Promise((r) => setTimeout(r, 2000));
   }
   const missions = await api('GET', '/missions');
+  const icon = (name) => `<span class="chipico"><img src="assets/brand/ui/${name}-light.svg" alt="" width="24" height="24"></span>`;
+  const missionIcon = (m) => (m.generated ? 'repair' : /oxygen|life|air/.test(m.id) ? 'life-support' : 'flag-target');
   box.innerHTML = missions.map((m) => `<button type="button" class="mission-card" data-id="${esc(m.id)}">
-      <span class="meta"><span>${'★'.repeat(m.difficulty)}${'☆'.repeat(Math.max(0, 3 - m.difficulty))}</span><span>${Math.round(m.timeLimitSec / 60)} min</span>${m.generated ? '<span class="tag">Director</span>' : ''}</span>
-      <h3>${esc(m.title)}</h3><span class="dim">${esc(m.ship)}</span><span class="go">▶ Enter control room</span></button>`).join('')
-    + `<button type="button" class="mission-card director" id="director"><span class="meta"><span class="tag">Template-driven</span></span><h3>Chaos Director</h3><span class="dim">Generates a brand-new incident. Asks for your approval first, then proves it is solvable.</span><span class="go">▶ Generate an incident</span></button>`;
+      ${icon(missionIcon(m))}
+      <span class="meta"><span>${'★'.repeat(m.difficulty)}${'☆'.repeat(Math.max(0, 3 - m.difficulty))} · ${Math.round(m.timeLimitSec / 60)} min</span>${m.generated ? '<span class="tag">Director</span>' : ''}</span>
+      <h3>${esc(m.title)}</h3><span class="dim">${esc(m.ship)}</span><span class="go">Enter control room →</span></button>`).join('')
+    + `<button type="button" class="mission-card director" id="director">${icon('preview')}<span class="meta"><span class="tag">Template-driven</span></span><h3>Chaos Director</h3><span class="dim">Generates a brand-new incident. Asks for your approval first, then proves it is solvable.</span><span class="go">Generate an incident →</span></button>`;
   $$('.mission-card[data-id]', box).forEach((b) => (b.onclick = () => enter(b.dataset.id)));
   $('#director').onclick = proposeIncident;
   const q = new URLSearchParams(location.search).get('mission');
@@ -103,13 +114,16 @@ function render() {
   if (alert && !document.body.classList.contains('red-alert')) alarm();
   document.body.classList.toggle('red-alert', alert);
 
-  $('#ship').innerHTML = renderShip(s.systems);
+  const ship = renderShip(s.systems);
+  $('#vessel').dataset.layout = ship.layout;
+  setHtml($('#ship'), ship.html);
   renderSystems($('#systems'), s.systems);
   renderCrew($('#crew'), s.crew, state.sel);
   renderInspector($('#inspector'), s.crew, state.sel);
   renderLog($('#log'), s.log);
   const hint = $('#btnHint');
-  hint.textContent = `Hint ${s.hints.used}/${s.hints.total} (−${s.hints.cost})`;
+  hint.textContent = `Hint ${s.hints.used}/${s.hints.total}`;
+  hint.title = `Reveals a hint. Costs ${s.hints.cost} points each.`;
   hint.disabled = s.status !== 'running' || s.hints.used >= s.hints.total;
   coach.update({ crew: s.crew, sel: state.sel, seenFailing: state.seenFailing, proposed: state.proposed });
 }
@@ -146,21 +160,22 @@ const dlg = { approve: $('#dlgApprove'), debrief: $('#dlgDebrief'), post: $('#dl
 
 async function propose(action) {
   if (state.snap.status !== 'running') return toast('The mission is not running.', 'error');
-  state.pending = { kind: 'action', action };
   const verb = { set_flag: `${action.enabled ? 'Enable' : 'Disable'} ${action.feature} for EVERYONE`, segment_override: `Override ${action.feature} = ${action.enabled ? 'ON' : 'OFF'} for segment "${action.segment}"`, remove_override: `Remove override on ${action.feature} for "${action.segment}"` }[action.type];
   $('#apTitle').textContent = verb;
   $('#apDiff').textContent = `feature : ${action.feature}\n${action.enabled === undefined ? 'change  : remove segment override' : `enabled : ${action.enabled}`}\n${action.segment ? `segment : ${action.segment}` : 'scope   : all identities in this environment'}`;
-  $('#apImpact').innerHTML = '<p class="dim">Estimating blast radius…</p>';
+  $('#apImpact').innerHTML = '<p class="dim">Asking the server for a proposal…</p>';
   $('#apNote').textContent = 'Applies to the training environment via the Flagsmith Admin API. Recorded in the captain\'s log.';
-  $('#apYes').textContent = 'Approve & apply';
+  $('#apYes').textContent = 'Approve & apply'; $('#apYes').disabled = true;
+  state.pending = null;
   dlg.approve.showModal(); alarm();
-  state.proposed = action.type === 'segment_override';
   try {
-    if (action.type !== 'remove_override') {
-      const p = await api('POST', `/missions/${state.mission}/preview`, action);
-      $('#apImpact').innerHTML = renderImpact(p) + '<p class="fine">Estimated from the segment rule. Flagsmith decides the real outcome once applied.</p>';
-    } else $('#apImpact').innerHTML = '';
-  } catch (e) { $('#apImpact').innerHTML = `<p class="fine">${esc(e.message)}</p>`; }
+    // the server issues a single-use approval bound to exactly this action; approving redeems it
+    const p = await api('POST', `/missions/${state.mission}/proposals`, action);
+    state.pending = { kind: 'action', proposalId: p.proposalId };
+    state.proposed = action.type === 'segment_override';
+    $('#apImpact').innerHTML = p.preview ? renderImpact(p.preview) + '<p class="fine">Estimated from the segment rule. Flagsmith decides the real outcome once applied.</p>' : '';
+    $('#apYes').disabled = false;
+  } catch (e) { $('#apImpact').innerHTML = `<p class="fine" role="alert">${esc(e.message)}</p>`; }
 }
 
 async function proposeIncident() {
@@ -171,7 +186,7 @@ async function proposeIncident() {
     $('#apDiff').textContent = `${p.summary.briefing[0]}\n\nexpected affected: ${p.summary.expectedAffected}/${p.summary.population}\non approval it will:\n - ${p.willDo.join('\n - ')}`;
     $('#apImpact').innerHTML = '';
     $('#apNote').textContent = 'Nothing has been created yet. The Director is deterministic and template-driven (no LLM).';
-    $('#apYes').textContent = 'Approve & create';
+    $('#apYes').textContent = 'Approve & create'; $('#apYes').disabled = false;
     dlg.approve.showModal();
   } catch (e) { toast(e.message, 'error'); }
 }
@@ -188,7 +203,7 @@ $('#apYes').onclick = async () => {
       toast(`Incident created and self-verified: ${r.selfCheck.startedBroken} affected at start, surgical fix → grade ${r.selfCheck.grade}.`);
       dlg.approve.close(); return showTitle();
     }
-    const r = await api('POST', `/missions/${state.mission}/actions`, { ...pending.action, approved: true, approver: 'engineer' });
+    const r = await api('POST', `/missions/${state.mission}/actions`, { proposalId: pending.proposalId, approver: 'engineer' });
     state.snap = r.state; beep(r.affectedAfter < r.affectedBefore ? 784 : 180, 0.2, 'triangle', 0.05);
     dlg.approve.close(); render(); await loadConsole(); onStatus();
   } catch (e) { dlg.approve.close(); toast(e.message, 'error'); } finally { btn.disabled = false; }
@@ -203,7 +218,7 @@ function showDebrief() {
   $('#dbStats').innerHTML = s.status === 'resolved'
     ? [['Score', r.score], ['Time', fmtTime(r.elapsedSec)], ['Changes', r.actions], ['Hints', r.hints], ['Collateral', r.collateral]].map(([k, v]) => `<div class="stat"><label>${k}</label><output>${v}</output></div>`).join('')
     : `<div class="stat"><label>Still affected</label><output>${r.affected}</output></div>`;
-  $('#dbVerify').textContent = r.verifiedByFlagsmith ? '✔ Verified by re-evaluating every identity against live Flagsmith.' : 'Look at what the failing crew have in common.';
+  $('#dbVerify').innerHTML = r.verifiedByFlagsmith ? `${mark('verified', 'lg')}Verified by re-evaluating every identity against live Flagsmith.` : `${mark('warning', 'lg')}Look at what the failing crew have in common.`;
   dlg.debrief.showModal(); jingle(s.status === 'resolved');
   announce(`${s.status === 'resolved' ? 'Ship saved' : 'Ship lost'}. Grade ${r.grade}.`);
 }

@@ -26,7 +26,7 @@
   ],
   "population": [
     { "id": "cust_01", "label": "Alice (iOS 4.5)",   "traits": { "app_version": 4.5, "region": "us" } },
-    { "id": "cust_02", "label": "Bob (Android 3.8)", "traits": { "app_version": 3.8, "region": "eu" } },
+    { "id": "cust_02", "label": "Bob (Android 4.0)", "traits": { "app_version": 4.0, "region": "eu" } },
     { "id": "cust_03", "label": "Chen (iOS 4.2)",    "traits": { "app_version": 4.2, "region": "apac" } },
     { "id": "cust_04", "label": "Dana (Android 3.9)","traits": { "app_version": 3.9, "region": "us" } },
     { "id": "cust_05", "label": "Eli (iOS 4.6)",     "traits": { "app_version": 4.6, "region": "eu" } },

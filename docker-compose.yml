@@ -45,7 +45,6 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-captain@ship.happens}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Str0ng-Passw0rd!}
       RATE_LIMIT_WRITE: ${RATE_LIMIT_WRITE:-120}
-      ENABLE_CLI_ENV: ${ENABLE_CLI_ENV:-1}        # set 0 to stop the bridge handing out a CLI key
     volumes:
       - ./missions:/app/missions                  # drop your own scenario JSON here
     ports:

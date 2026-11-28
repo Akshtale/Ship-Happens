@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="420" viewBox="0 0 360 420"><path d="M180 18L334 104V284L180 397L26 284V104Z" fill="#111820" stroke="#A4B89C" stroke-width="8"/>
+<path d="M180 41L314 117V272L180 369L46 272V117Z" fill="none" stroke="#F8F5EC" stroke-width="2" opacity=".62"/>
+<g transform="translate(65,89) scale(1.15)">
+     <circle cx="100" cy="100" r="48" fill="none" stroke="#F8F5EC" stroke-width="18" stroke-linecap="round" stroke-dasharray="252 55" transform="rotate(-28 100 100)"/>
+     <ellipse cx="100" cy="100" rx="88" ry="26" transform="rotate(-22 100 100)" fill="none" stroke="#F47A59" stroke-width="12"/>
+     <path d="M163 24L169 41L186 47L169 53L163 70L157 53L140 47L157 41Z" fill="#F8F5EC"/>
+    </g>
+<path d="M96 303H264" stroke="#A4B89C" stroke-width="3"/>
+<text x="180" y="338" fill="#F8F5EC" font-family="sans-serif" font-weight="800" font-size="32" text-anchor="middle" letter-spacing="4">SH-01</text>
+<text x="180" y="70" fill="#F8F5EC" font-family="sans-serif" font-size="14" letter-spacing="3" text-anchor="middle">OPERATIONS</text></svg>

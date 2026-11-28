@@ -1,0 +1,24 @@
+SHIP HAPPENS — 2:20 EDIT VOICEOVER (conformed to the real footage)
+
+Two lines differ from the supplied script because the original wording overstated what the app does:
+  - 0:14  "Same ship. Different evaluation."  ->  "Same flag. Different traits. Different outcome."
+          (Before the fix, Flagsmith evaluates the flag identically for both crew members: ON / STATIC. Only the traits differ.)
+  - 0:49  "The result comes from Flagsmith evaluations."  ->  "Then Flagsmith's own evaluations decide the real outcome."
+          (The preview is a local estimate from the segment rule, labelled as an estimate in the app. Flagsmith decides after applying.)
+
+00:00–00:03  Five of twelve crew members are losing oxygen.
+00:03–00:07  The culprit? A feature flag.
+00:07–00:14  Meet Ship Happens: an incident-response escape room powered by real, self-hosted Flagsmith.
+00:14–00:25  Every crew member has traits. Compare one who is safe with one who is failing. Same flag. Different traits. Different outcome.
+00:25–00:38  The global feature is on. But the legacy-suits segment catches the failing crew. That is the configuration we need to investigate.
+00:38–00:49  We do not shut down the whole feature. We propose a fix for just the affected segment.
+00:49–01:02  Before anything changes, the simulator estimates the blast radius: five rescued, zero collateral. Then Flagsmith's own evaluations decide the real outcome.
+01:02–01:16  We review the exact change. The server requires a single-use approval. Only then does it update Flagsmith.
+01:16–01:28  Recheck the crew. They recover. Grade S. The ship responds because Flagsmith state changed—not because a cutscene played.
+01:28–01:39  Here is the proof: our self-hosted Flagsmith dashboard. Same segment. Same override. Same change.
+01:39–01:51  And the spaceship is not hardcoded. The same scenario engine powers a checkout failure. Missions are reusable JSON.
+01:51–02:04  We also run a real Flagsmith experiment: guided versus unguided briefings. Its assignment and event pipeline work with clearly labeled simulated traffic.
+02:04–02:14  And our CLI skill follows the workflow: investigate, propose, wait for approval, apply, verify. Eight tested CLI calls.
+02:14–02:20  Ship Happens. Break it here. Not in production. Open source.
+
+READ: Calm, dry, precise. Slight urgency only in first 15 seconds. Do not sound like a movie trailer narrator.

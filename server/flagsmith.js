@@ -5,18 +5,20 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Str0ng-Passw0rd!';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function http(method, path, { body, headers = {}, ok404 = false } = {}) {
+// A reset keep-alive socket can fail AFTER the server committed the request, so only repeat requests that are safe to repeat:
+// everything except POST, plus POSTs the caller marks idempotent (identity evaluation, events: first exposure wins).
+async function http(method, path, { body, headers = {}, ok404 = false, retry = method !== 'POST' } = {}) {
   let res;
   for (let attempt = 0; ; attempt++) {
     try {
       res = await fetch(BASE + path, {
         method,
         headers: { 'Content-Type': 'application/json', ...headers },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
       });
       break;
     } catch (e) { // keep-alive sockets get reset by the Flagsmith container now and then
-      if (attempt >= 3) throw e;
+      if (!retry || attempt >= 3) throw e;
       await sleep(150 * (attempt + 1));
     }
   }
@@ -27,6 +29,16 @@ async function http(method, path, { body, headers = {}, ok404 = false } = {}) {
     throw new Error(`${method} ${path} -> ${res.status} ${typeof data === 'string' ? data.slice(0, 200) : JSON.stringify(data)}`);
   }
   return data;
+}
+
+// Flagsmith coerces a segment condition's value to the TRAIT's JSON type: `4` (int) vs `LESS_THAN 4.2` never matches
+// (int("4.2") fails), while `4.0` (float) does. JSON.stringify(4.0) is "4", so a whole-number trait that a scenario
+// compares against a fractional threshold must be written with an explicit ".0".
+// random per process, so no trait value can collide with (or forge) the marker
+const FLOAT_MARK = '__f_' + require('crypto').randomBytes(12).toString('hex') + '__';
+function serializeIdentity(identifier, traits, floatProps = new Set()) {
+  const marked = Object.entries(traits).map(([k, v]) => ({ trait_key: k, trait_value: floatProps.has(k) && Number.isInteger(v) ? FLOAT_MARK + v : v }));
+  return JSON.stringify({ identifier, traits: marked }).replace(new RegExp(`"${FLOAT_MARK}(-?\\d+)"`, 'g'), '$1.0');
 }
 
 class Flagsmith {
@@ -60,10 +72,11 @@ class Flagsmith {
   }
 
   // ---- SDK-side (client) evaluation: this is what the simulated ship's crew "runs" ----
-  async evaluateIdentity(envKey, identifier, traits) {
+  async evaluateIdentity(envKey, identifier, traits, floatProps) {
     const r = await http('POST', '/api/v1/identities/', {
       headers: { 'X-Environment-Key': envKey },
-      body: { identifier, traits: Object.entries(traits).map(([k, v]) => ({ trait_key: k, trait_value: v })) },
+      retry: true, // read-only evaluation (identity upsert is idempotent)
+      body: serializeIdentity(identifier, traits, floatProps),
     });
     const flags = {};
     for (const f of r.flags) {
@@ -74,8 +87,8 @@ class Flagsmith {
 
   // Server-side SDK event ingestion (experiments). Same path the Flagsmith ingestion server uses.
   sendEvents(envKey, events) {
-    return http('POST', '/api/v1/events', { headers: { 'X-Environment-Key': envKey }, body: { events } });
+    return http('POST', '/api/v1/events', { headers: { 'X-Environment-Key': envKey }, body: { events }, retry: true });
   }
 }
 
-module.exports = { Flagsmith, BASE, sleep };
+module.exports = { Flagsmith, serializeIdentity, BASE, sleep };

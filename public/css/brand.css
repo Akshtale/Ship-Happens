@@ -1,0 +1,128 @@
+/* SHIP HAPPENS — brand layer. Loaded after app.css; presentation only (no behaviour, no state). */
+
+/* ---------- global feel: softer geometry, Inter for display ---------- */
+.panel { border-radius: var(--radius); background: linear-gradient(180deg, rgb(23 34 43 / 0.72), rgb(17 24 32 / 0.92)); border-color: var(--line); }
+.panel::before { content: none; }
+.panel-title, .sub-title { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.14em; color: var(--sage); }
+.panel-title { display: flex; align-items: center; justify-content: flex-start; gap: 10px; font-size: var(--fs-1); }
+.panel-title .ico { flex: none; width: 20px; height: 20px; opacity: 0.95; }
+.panel-title small { margin-left: auto; font-family: var(--font-mono); font-weight: 400; }
+.btn { border-radius: 8px; font-family: var(--font-display); font-weight: 600; letter-spacing: 0.08em; }
+.btn.primary { color: #1a0d08; }
+.mark { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+.mark.lg { width: 18px; height: 18px; vertical-align: -4px; margin-right: 8px; }
+.ico-inline { width: 18px; height: 18px; vertical-align: -4px; margin-right: 8px; }
+
+/* ---------- landing ---------- */
+.title-screen { background:
+  radial-gradient(1100px 620px at 82% 105%, rgb(34 49 60 / 0.55), transparent 70%),
+  radial-gradient(700px 420px at 12% -10%, rgb(244 122 89 / 0.10), transparent 70%); }
+.hero-art { position: absolute; z-index: 1; right: 0; bottom: 0; width: min(64vw, 1060px); height: auto; pointer-events: none; opacity: 0.95; user-select: none; }
+.title-inner { position: relative; z-index: 2; width: min(1120px, 100%); }
+.eyebrow { color: var(--accent); font-family: var(--font-display); font-weight: 600; letter-spacing: 0.2em; }
+.eyebrow::before { background: var(--bad); }
+h1.logo { margin: 14px 0 6px; line-height: 0; animation: none; text-shadow: none; }
+h1.logo img { display: block; width: clamp(250px, 42vw, 500px); height: auto; }
+.tagline { margin: 6px 0 22px; font-family: var(--font-display); font-weight: 600; font-size: var(--fs-2); letter-spacing: 0.22em; color: var(--ink-dim); }
+.transmission { border-left: 2px solid var(--accent); font-size: var(--fs-1); color: var(--ink-body); }
+.mission-grid { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.transmission, .fine { max-width: 62ch; }
+.mission-card { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 14px; border-radius: 14px; background: rgb(17 24 32 / 0.9); border: 1px solid var(--line-strong); backdrop-filter: blur(4px); }
+.mission-card::before, .mission-card::after { content: none; }
+.mission-card:hover { border-color: var(--accent); box-shadow: var(--glow-accent); transform: translateY(-3px); }
+.mission-card .chipico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--bg-3); }
+.mission-card .chipico img { width: 24px; height: 24px; }
+.mission-card h3 { margin: 4px 0 0; font: 700 var(--fs-3)/1.25 var(--font-display); letter-spacing: 0; }
+.mission-card .meta { order: -1; justify-content: space-between; align-items: center; }
+.mission-card .go { margin-top: auto; padding-top: 10px; font-family: var(--font-display); font-weight: 600; letter-spacing: 0.08em; color: var(--accent); }
+.mission-card.director { border-style: dashed; }
+.tag { border-radius: 4px; border-color: var(--sage); color: var(--sage); }
+.fine { color: var(--ink-dim); }
+
+/* ---------- top bar ---------- */
+.topbar { background: rgb(11 16 21 / 0.9); border-bottom: 1px solid var(--line-strong); }
+.brand { display: flex; align-items: center; gap: 12px; color: var(--ink); }
+.brand img { width: 44px; height: auto; flex: none; }
+.brand-name { display: block; font: 800 var(--fs-2)/1 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; }
+.brand small { display: block; margin-top: 5px; font: 400 var(--fs-0) var(--font-mono); letter-spacing: 0.06em; color: var(--ink-dim); text-transform: none; }
+.readout { border-radius: var(--radius-sm); background: var(--bg-1); border-color: var(--line-strong); }
+.readout output { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.03em; }
+.objective { background: transparent; border-bottom: 1px solid var(--line); }
+.objective b { font-family: var(--font-display); letter-spacing: 0.14em; }
+
+/* ---------- vessel band: schematic + readouts ---------- */
+.vessel { display: grid; grid-template-columns: minmax(140px, 190px) minmax(0, 1fr); gap: 14px; align-items: center; margin-bottom: 4px; }
+.vessel[data-layout="wide"] { grid-template-columns: minmax(0, 1fr); }
+.vessel .ship-svg { margin: 0 auto; max-height: 300px; }
+.vessel[data-layout="schematic"] .systems { grid-template-columns: minmax(0, 1fr); margin: 0; gap: 8px; }
+.sys { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; border-radius: var(--radius-sm); background: rgb(23 34 43 / 0.8); }
+.vessel[data-layout="wide"] .sys { display: block; }
+.sys > div { min-width: 0; }
+.sys-top { flex-wrap: wrap; gap: 0 10px; }
+.sys-top .state { margin-left: auto; }
+.sys-num { grid-row: 1 / span 2; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--bg-3); color: var(--ink); font: 700 var(--fs-0) var(--font-display); }
+.sys.CRITICAL .sys-num { background: var(--bad); color: #1a0709; }
+.sys.DEGRADED .sys-num { background: var(--warn); color: #1d1405; }
+.sys.NOMINAL .sys-num { background: var(--ok); color: #06180f; }
+.sys.RECOVERING .sys-num { background: var(--sage); color: #101a0e; }
+
+/* schematic zones are driven by live status (classes), never hard-coded */
+.schematic-hull { fill: url(#shHull); stroke: var(--ink); stroke-width: 9; }
+.schematic-grid { fill: none; stroke: var(--sage); stroke-width: 4; opacity: 0.5; }
+.zone .z-box { fill: var(--bg-3); stroke: var(--ok); stroke-width: 6; transition: fill 0.4s, stroke 0.4s; }
+.zone .z-num { fill: var(--ink); font: 800 34px var(--font-display); text-anchor: middle; dominant-baseline: central; }
+.zone.DEGRADED .z-box { stroke: var(--warn); fill: rgb(233 177 95 / 0.14); }
+.zone.CRITICAL .z-box { stroke: var(--bad); fill: rgb(241 91 86 / 0.2); animation: zonePulse 0.9s ease-in-out infinite alternate; }
+.zone.RECOVERING .z-box { stroke: var(--sage); fill: rgb(164 184 156 / 0.14); }
+@keyframes zonePulse { from { filter: drop-shadow(0 0 1px var(--bad)); } to { filter: drop-shadow(0 0 12px var(--bad)); } }
+
+/* ---------- crew + verdicts ---------- */
+.crew-card { border-radius: 8px; }
+.crew-card .name { font-family: var(--font-display); font-weight: 600; letter-spacing: 0; }
+.crew-card .status { display: flex; align-items: center; }
+.crew-card.fail .status { color: var(--bad); }
+.verdict { border-radius: var(--radius-sm); }
+.verdict .mark { margin-right: 6px; }
+.feature, .segment, .override { border-radius: var(--radius-sm); }
+.feature-name { font-family: var(--font-mono); }
+
+/* ---------- dialogs + debrief ---------- */
+dialog { border-radius: 16px; border-color: var(--line-strong); box-shadow: 0 30px 90px rgb(0 0 0 / 0.65); }
+dialog::backdrop { background: rgb(5 8 11 / 0.8); }
+.dialog-body h2 { font-family: var(--font-display); font-weight: 700; letter-spacing: 0; }
+.dialog-kicker { color: var(--accent); font-family: var(--font-display); font-weight: 600; letter-spacing: 0.16em; }
+.dialog-kicker img { width: 18px; height: 18px; }
+.debrief { border-color: var(--ok); }
+.debrief-head { display: grid; justify-items: center; gap: 4px; }
+.debrief .patch { width: 74px; height: auto; margin-bottom: 4px; }
+.grade { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; }
+.stat output { font-family: var(--font-display); font-weight: 700; }
+.verify-line { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.verify-line img { width: 18px; height: 18px; flex: none; }
+.stripes { display: block; width: 84px; height: auto; margin: 6px auto 0; opacity: 0.8; }
+.impact div { border-radius: var(--radius-sm); }
+.impact .ico-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--sage); }
+.impact .ico-head img { width: 18px; height: 18px; }
+
+/* ---------- small screens ---------- */
+@media (max-width: 900px) {
+  .hero-art { opacity: 0.35; width: 110vw; }
+}
+@media (max-width: 520px) {
+  .vessel { grid-template-columns: minmax(110px, 140px) minmax(0, 1fr); gap: 10px; }
+  .sys-top { letter-spacing: 0.06em; }
+  .brand img { width: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zone.CRITICAL .z-box { animation: none; }
+}
+
+/* experiment page */
+.xp-mark { display: block; width: 56px; height: auto; margin: 10px 0 0; }
+.xp-title { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.02em; color: var(--ink); }
+
+/* very narrow phones: stack the schematic above the readouts so long system names fit */
+@media (max-width: 420px) {
+  .vessel[data-layout="schematic"] { grid-template-columns: minmax(0, 1fr); }
+  .vessel .ship-svg { max-height: 230px; }
+}

@@ -14,7 +14,8 @@ export function createCoach() {
   const el = () => $('#coach');
   const render = () => {
     const box = el();
-    if (!active || step >= STEPS.length) { box.hidden = true; return; }
+    if (!active || step >= STEPS.length) { box.hidden = true; document.body.classList.remove('has-coach'); return; }
+    document.body.classList.add('has-coach');
     const s = STEPS[step];
     box.hidden = false;
     box.innerHTML = `<span class="step" aria-hidden="true">${step + 1}</span><p><span class="sr-only">Coach step ${step + 1} of ${STEPS.length}: </span>${s.text}</p>${s.manual ? '<button type="button" class="btn small" id="coachNext">Got it</button>' : ''}`;

@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SHIP HAPPENS — the first release you'll have to survive</title>
 <meta name="description" content="An incident-response escape room where every disaster is a real feature-flag problem, powered by self-hosted Flagsmith.">
-<meta name="theme-color" content="#05080a">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#111820">
+<link rel="icon" href="assets/brand/logo/favicon.ico" sizes="any">
+<link rel="icon" href="assets/brand/logo/app-icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/brand.css">
 </head>
 <body>
 <canvas id="stars" aria-hidden="true"></canvas>
@@ -19,9 +21,10 @@
 
 <!-- TITLE / MISSION SELECT -->
 <main id="title" class="title-screen">
+  <img class="hero-art" src="assets/brand/illustrations/orbital-hero-overlay.svg" alt="" width="1920" height="1080" aria-hidden="true">
   <div class="title-inner">
     <div class="eyebrow mono-caps">Incoming transmission</div>
-    <h1 class="logo">Ship<span>Happens</span></h1>
+    <h1 class="logo"><img src="assets/brand/logo/ship-happens-lockup-light.svg" alt="Ship Happens" width="780" height="265"></h1>
     <p class="tagline">The first release you'll have to survive</p>
     <pre id="transmission" class="transmission caret"></pre>
     <div id="missions" class="mission-grid" aria-label="Missions"></div>
@@ -37,7 +40,7 @@
 <!-- GAME -->
 <div id="game" hidden data-tab="ship">
   <header class="topbar">
-    <div class="brand">Ship<b>Happens</b><small id="missionName"></small></div>
+    <div class="brand"><img src="assets/brand/logo/ship-happens-symbol-light.svg" alt="" width="196" height="132"><div><span class="brand-name">Ship Happens</span><small id="missionName"></small></div></div>
     <div class="hud">
       <div class="readout"><label for="timer">Time</label><output id="timer">05:00</output></div>
       <div class="readout"><label for="affected">Affected</label><output id="affected">0/0</output></div>
@@ -53,24 +56,26 @@
 
   <div class="layout">
     <section class="panel col-ship" aria-labelledby="h-ship">
-      <h2 class="panel-title" id="h-ship">Vessel systems</h2>
-      <div id="ship"></div>
-      <div id="systems" class="systems"></div>
-      <h3 class="sub-title">Crew <span class="dim">— select to inspect</span></h3>
+      <h2 class="panel-title" id="h-ship"><img class="ico" src="assets/brand/ui/reactor-light.svg" alt="" width="20" height="20">Vessel systems</h2>
+      <div id="vessel" class="vessel" data-layout="schematic">
+        <div id="ship"></div>
+        <div id="systems" class="systems"></div>
+      </div>
+      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/crew-light.svg" alt="" width="20" height="20">Crew <small>select to inspect</small></h3>
       <div id="crew" class="crew"></div>
     </section>
 
     <section class="panel col-console" aria-labelledby="h-console">
-      <h2 class="panel-title" id="h-console">Flagsmith console <small>live · environment <b id="envName"></b></small></h2>
+      <h2 class="panel-title" id="h-console"><img class="ico" src="assets/brand/ui/flag-target-light.svg" alt="" width="20" height="20">Flagsmith console <small>live · <b id="envName"></b></small></h2>
       <div id="features"></div>
-      <h3 class="sub-title">Segments</h3>
+      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/blast-radius-light.svg" alt="" width="20" height="20">Segments</h3>
       <div id="segments"></div>
     </section>
 
     <section class="panel col-inspect" aria-labelledby="h-inspect">
-      <h2 class="panel-title" id="h-inspect">Crew inspector</h2>
+      <h2 class="panel-title" id="h-inspect"><img class="ico" src="assets/brand/ui/preview-light.svg" alt="" width="20" height="20">Crew inspector</h2>
       <div id="inspector" class="inspector-empty">Select a crew member to see the traits Flagsmith received and exactly how each flag was evaluated for them.</div>
-      <h3 class="sub-title">Captain's log <span class="dim">— audited</span></h3>
+      <h3 class="sub-title panel-title"><img class="ico" src="assets/brand/ui/report-light.svg" alt="" width="20" height="20">Captain's log <small>audited</small></h3>
       <div id="log" class="log" role="log"></div>
     </section>
   </div>
@@ -86,7 +91,7 @@
 
 <dialog id="dlgApprove" aria-labelledby="apTitle">
   <div class="dialog-body">
-    <div class="dialog-kicker mono-caps">⚠ Change requires human approval</div>
+    <div class="dialog-kicker mono-caps"><img src="assets/brand/ui/approval-light.svg" alt="" width="18" height="18">Change requires human approval</div>
     <h2 id="apTitle"></h2>
     <pre id="apDiff" class="block"></pre>
     <div id="apImpact"></div>
@@ -100,11 +105,15 @@
 
 <dialog id="dlgDebrief" aria-labelledby="dbTitle">
   <div class="dialog-body wide debrief">
-    <div id="dbGrade" class="grade" aria-hidden="true">S</div>
+    <div class="debrief-head">
+      <img class="patch" src="assets/brand/marks/mission-patch-sh01.svg" alt="" width="360" height="420">
+      <div id="dbGrade" class="grade" aria-hidden="true">S</div>
+    </div>
     <h2 id="dbTitle"></h2>
     <p id="dbText"></p>
     <div id="dbStats" class="stats"></div>
-    <p class="fine" id="dbVerify"></p>
+    <p class="fine verify-line" id="dbVerify"></p>
+    <img class="stripes" src="assets/brand/marks/flight-stripes.svg" alt="" width="128" height="40" aria-hidden="true">
     <div class="dialog-actions">
       <button class="btn ghost" id="dbPost" type="button">Postmortem</button>
       <button class="btn ghost" id="dbClose" type="button">Review console</button>
@@ -115,7 +124,7 @@
 
 <dialog id="dlgPost" aria-labelledby="pmTitle">
   <div class="dialog-body wide">
-    <div class="dialog-kicker mono-caps">Generated from the audit log</div>
+    <div class="dialog-kicker mono-caps"><img src="assets/brand/ui/report-light.svg" alt="" width="18" height="18">Generated from the audit log</div>
     <h2 id="pmTitle">Postmortem</h2>
     <pre id="pmBody" class="block"></pre>
     <div class="dialog-actions">

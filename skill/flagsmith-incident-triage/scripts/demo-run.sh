@@ -7,7 +7,11 @@ BRIDGE=${BRIDGE_URL:-http://localhost:3000}
 AFFECTED_ID=${AFFECTED_ID:-crew_04}; AFFECTED_TRAIT=${AFFECTED_TRAIT:-suit_firmware=1}
 HEALTHY_ID=${HEALTHY_ID:-crew_01};  HEALTHY_TRAIT=${HEALTHY_TRAIT:-suit_firmware=4}
 FS="npx --yes @flagsmith/cli@2.0.0"
-eval "$(curl -s $BRIDGE/api/missions/$MISSION/cli-env)"
+# CLI credentials come from a command run INSIDE the bridge container (never over HTTP): it mints a master key
+# and revokes any key a previous run created. Override CLI_ENV_CMD to point at another deployment.
+REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+CLI_ENV_CMD=${CLI_ENV_CMD:-"docker compose -f $REPO_ROOT/docker-compose.yml exec -T bridge node server/cli-env.js"}
+eval "$($CLI_ENV_CMD "$MISSION")"
 curl -s -X POST $BRIDGE/api/missions/$MISSION/reset >/dev/null
 curl -s -X POST $BRIDGE/api/missions/$MISSION/start -H 'Content-Type: application/json' -d '{"player":"agent-skill"}' >/dev/null
 STATS=$(mktemp); : > "$STATS"

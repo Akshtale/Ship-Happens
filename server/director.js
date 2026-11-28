@@ -76,11 +76,11 @@ class Director {
     // self-check: the mission must start broken, and the intended fix must verifiably yield S
     await this.engine.start(m.id, 'director-selfcheck');
     const broken = (await this.engine.snapshot(m.id, true)).affected;
-    const fix = await this.engine.apply(m.id, { type: 'segment_override', ...m.solution, approved: true, approver: 'director-selfcheck' });
+    const fix = await this.engine.apply(m.id, { type: 'segment_override', ...m.solution, approver: 'director-selfcheck' });
     const grade = this.engine.runs[m.id].result && this.engine.runs[m.id].result.grade;
     await this.engine.provision(m); // back to the broken starting state
     const ok = broken > 0 && fix.affectedAfter === 0 && grade === 'S';
-    if (!ok) { delete this.engine.missions[m.id]; throw new HttpError(500, `Self-check failed (broken=${broken}, after=${fix.affectedAfter}, grade=${grade}); mission discarded`); }
+    if (!ok) { await this.engine.forget(m.id); throw new HttpError(500, `Self-check failed (broken=${broken}, after=${fix.affectedAfter}, grade=${grade}); mission discarded`); }
     try { fs.writeFileSync(path.join(this.engine.missionsDir, 'director-' + m.id + '.json'), JSON.stringify(m, null, 2)); } catch { /* read-only fs is fine */ }
     delete this.plans[planId];
     return { missionId: m.id, approvedBy: approver, selfCheck: { startedBroken: broken, afterFix: fix.affectedAfter, grade }, verified: true };

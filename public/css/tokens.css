@@ -1,10 +1,12 @@
-/* SHIP HAPPENS — design tokens.
-   Semantics, not decoration: amber = chrome & attention, cyan = data & protection,
-   red = failure, green = verified-nominal. Colour is never the only signal (icons + text accompany it). */
+/* SHIP HAPPENS — design tokens, derived from the brand kit's assets (the kit's own tokens.css was not included in the
+   handoff, so these are sampled from its SVGs). Semantics, not decoration:
+   coral = chrome & attention · amber = warning/degraded · red = failure · green = verified/stable · sage = data & protection.
+   Colour is never the only signal: icons and text always accompany it. */
 
-@font-face { font-family: "Chakra Petch"; font-weight: 500; font-display: swap; src: url("../fonts/chakra-petch-latin-500-normal.woff2") format("woff2"); }
-@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url("../fonts/chakra-petch-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Chakra Petch"; font-weight: 700; font-display: swap; src: url("../fonts/chakra-petch-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; font-display: swap; src: url("../fonts/inter-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url("../fonts/inter-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 700; font-display: swap; src: url("../fonts/inter-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 800; font-display: swap; src: url("../fonts/inter-latin-800-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("../fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 600; font-display: swap; src: url("../fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 700; font-display: swap; src: url("../fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); }
@@ -12,38 +14,41 @@
 :root {
   color-scheme: dark;
 
-  --bg-0: #05080a;
-  --bg-1: #0a1114;
-  --bg-2: #0f181c;
-  --bg-3: #15222a;
-  --line: #1b2c33;
-  --line-strong: #2b4752;
+  /* surfaces: kit ink #111820 and slate #22313c */
+  --bg-0: #0b1015;
+  --bg-1: #111820;
+  --bg-2: #17222b;
+  --bg-3: #22313c;
+  --line: #1f2d37;
+  --line-strong: #34495a;
 
-  --ink: #d9ede6;
-  --ink-dim: #8aa5a3;      /* 7.2:1 on --bg-1 */
-  --ink-faint: #5a7473;    /* decorative only */
+  /* text: kit ivory #f8f5ec */
+  --ink: #f8f5ec;           /* emphasis, headings */
+  --ink-body: #e3e0d6;      /* running text */
+  --ink-dim: #a9b4b1;       /* 8:1 on --bg-1 */
+  --ink-faint: #6b7c82;     /* decorative only */
 
-  --amber: #ffb347;
-  --amber-dim: #8a5f1f;
-  --cyan: #5cd6ff;
-  --ok: #3ee6a1;
-  --bad: #ff4d63;
+  --accent: #f47a59;        /* kit coral */
+  --warn: #e9b15f;          /* kit amber */
+  --sage: #a4b89c;          /* kit sage */
+  --ok: #5fbc87;            /* kit verified green */
+  --bad: #f15b56;           /* kit critical red */
 
-  --glow-amber: 0 0 18px rgb(255 179 71 / 0.35);
-  --glow-ok: 0 0 18px rgb(62 230 161 / 0.4);
-  --glow-bad: 0 0 22px rgb(255 77 99 / 0.45);
+  --glow-accent: 0 0 22px rgb(244 122 89 / 0.28);
+  --glow-ok: 0 0 20px rgb(95 188 135 / 0.35);
+  --glow-bad: 0 0 24px rgb(241 91 86 / 0.4);
 
-  --font-display: "Chakra Petch", "Eurostile", "Bahnschrift", system-ui, sans-serif;
+  --font-display: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --fs-0: 11px;
   --fs-1: 12.5px;
   --fs-2: 14px;
   --fs-3: 18px;
-  --fs-4: 26px;
+  --fs-4: 28px;
 
-  --gap: 12px;
-  --radius: 3px;
-  --chamfer: 10px;
+  --gap: 14px;
+  --radius: 10px;
+  --radius-sm: 6px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
