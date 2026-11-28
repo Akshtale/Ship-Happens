@@ -1,7 +1,7 @@
 import { store } from './util.js';
 
 let ctx = null;
-let muted = store.get('sh_muted') === '1';
+let muted = store.get('sh_muted') !== '0'; // quiet unless the player turns sound on
 
 export const isMuted = () => muted;
 export function setMuted(v) { muted = v; store.set('sh_muted', v ? '1' : '0'); }
@@ -23,4 +23,3 @@ export function beep(freq = 440, dur = 0.1, type = 'square', vol = 0.03) {
 
 export const jingle = (win) => (win ? [523, 659, 784, 1047] : [220, 196, 165])
   .forEach((f, i) => setTimeout(() => beep(f, 0.22, 'triangle', 0.05), i * 150));
-export const alarm = () => { beep(330, 0.14, 'sawtooth', 0.04); setTimeout(() => beep(247, 0.14, 'sawtooth', 0.04), 170); };

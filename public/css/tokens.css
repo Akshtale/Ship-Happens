@@ -1,54 +1,96 @@
-/* SHIP HAPPENS — design tokens, derived from the brand kit's assets (the kit's own tokens.css was not included in the
-   handoff, so these are sampled from its SVGs). Semantics, not decoration:
-   coral = chrome & attention · amber = warning/degraded · red = failure · green = verified/stable · sage = data & protection.
-   Colour is never the only signal: icons and text always accompany it. */
+/* SHIP HAPPENS — design tokens. Light and dark share one set of semantic names (in the shadcn/ui manner:
+   background, card, muted, border, primary, ring). Colour is never the only signal: icons and text always accompany it.
+   primary = mint · warn = degraded · bad = failure · ok = verified/stable · accent = attention. */
 
-@font-face { font-family: "Inter"; font-weight: 500; font-display: swap; src: url("../fonts/inter-latin-500-normal.woff2") format("woff2"); }
-@font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url("../fonts/inter-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Inter"; font-weight: 700; font-display: swap; src: url("../fonts/inter-latin-700-normal.woff2") format("woff2"); }
-@font-face { font-family: "Inter"; font-weight: 800; font-display: swap; src: url("../fonts/inter-latin-800-normal.woff2") format("woff2"); }
+/* Google Sans Flex for the interface, Bricolage Grotesque for headlines and figures (both SIL OFL, self-hosted) */
+@font-face { font-family: "Google Sans Flex"; font-weight: 1 1000; font-display: swap; src: url("../fonts/google-sans-flex-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Google Sans Flex"; font-weight: 1 1000; font-display: swap; src: url("../fonts/google-sans-flex-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Bricolage Grotesque"; font-weight: 200 800; font-display: swap; src: url("../fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("../fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 600; font-display: swap; src: url("../fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 700; font-display: swap; src: url("../fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); }
 
 :root {
-  color-scheme: dark;
-
-  /* surfaces: kit ink #111820 and slate #22313c */
-  --bg-0: #0b1015;
-  --bg-1: #111820;
-  --bg-2: #17222b;
-  --bg-3: #22313c;
-  --line: #1f2d37;
-  --line-strong: #34495a;
-
-  /* text: kit ivory #f8f5ec */
-  --ink: #f8f5ec;           /* emphasis, headings */
-  --ink-body: #e3e0d6;      /* running text */
-  --ink-dim: #a9b4b1;       /* 8:1 on --bg-1 */
-  --ink-faint: #6b7c82;     /* decorative only */
-
-  --accent: #f47a59;        /* kit coral */
-  --warn: #e9b15f;          /* kit amber */
-  --sage: #a4b89c;          /* kit sage */
-  --ok: #5fbc87;            /* kit verified green */
-  --bad: #f15b56;           /* kit critical red */
-
-  --glow-accent: 0 0 22px rgb(244 122 89 / 0.28);
-  --glow-ok: 0 0 20px rgb(95 188 135 / 0.35);
-  --glow-bad: 0 0 24px rgb(241 91 86 / 0.4);
-
-  --font-display: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: "Google Sans Flex", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", "Google Sans Flex", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-
-  --fs-0: 11px;
-  --fs-1: 12.5px;
-  --fs-2: 14px;
-  --fs-3: 18px;
+  --fs-0: 12px;
+  --fs-1: 13.5px;
+  --fs-2: 15px;
+  --fs-3: 19px;
   --fs-4: 28px;
-
-  --gap: 14px;
-  --radius: 10px;
-  --radius-sm: 6px;
+  --gap: 12px;
+  --radius: 20px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+
+/* dark: graphite with a mint signal colour */
+:root, :root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #090c11;
+  --foreground: #eef2f6;
+  --muted: rgb(255 255 255 / 0.05);
+  --muted-foreground: #94a1b2;
+  --card: rgb(255 255 255 / 0.035);
+  --card-hover: rgb(255 255 255 / 0.07);
+  --solid: #131922;
+  --border: rgb(255 255 255 / 0.09);
+  --border-strong: rgb(255 255 255 / 0.17);
+  --input: rgb(0 0 0 / 0.28);
+  --primary: #2ee6bd;
+  --primary-foreground: #03221b;
+  --accent: #ff8a65;
+  --ok: #35d69a;
+  --warn: #f5bd5b;
+  --bad: #ff7a7f;
+  --info: #6fc3ff;
+  --glass: rgb(21 27 37 / 0.55);
+  --glass-border: rgb(255 255 255 / 0.1);
+  --glass-hi: rgb(255 255 255 / 0.16);
+  --glass-lo: rgb(255 255 255 / 0.04);
+  --glass-sheen: rgb(255 255 255 / 0.09);
+  --shadow: 0 18px 48px rgb(0 0 0 / 0.38), 0 2px 8px rgb(0 0 0 / 0.24);
+  --blob-a: rgb(46 230 189 / 0.11);
+  --blob-b: rgb(44 140 214 / 0.13);
+  --stage-glow: rgb(46 230 189 / 0.2);
+  --stage-line: rgb(148 190 230 / 0.13);
+  --icon-filter: none;
+  --stars: 0.75;
+}
+
+/* light: soft pearl with the same signal colours, darkened for contrast */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #e9eef2;
+  --foreground: #141a24;
+  --muted: rgb(20 30 52 / 0.055);
+  --muted-foreground: #465265;
+  --card: rgb(255 255 255 / 0.66);
+  --card-hover: #fff;
+  --solid: #fbfcfe;
+  --border: rgb(20 30 52 / 0.09);
+  --border-strong: rgb(20 30 52 / 0.17);
+  --input: #fff;
+  --primary: #05654f;
+  --primary-foreground: #fff;
+  --accent: #9c3814;
+  --ok: #076341;
+  --warn: #754a00;
+  --bad: #a81720;
+  --info: #0a558c;
+  --glass: rgb(255 255 255 / 0.55);
+  --glass-border: rgb(255 255 255 / 0.85);
+  --glass-hi: rgb(255 255 255 / 1);
+  --glass-lo: rgb(255 255 255 / 0.4);
+  --glass-sheen: rgb(255 255 255 / 0.7);
+  --shadow: 0 18px 44px rgb(44 56 100 / 0.14), 0 2px 8px rgb(44 56 100 / 0.07);
+  --blob-a: rgb(64 214 180 / 0.2);
+  --blob-b: rgb(92 170 224 / 0.2);
+  --stage-glow: rgb(36 130 170 / 0.17);
+  --stage-line: rgb(40 84 110 / 0.14);
+  --icon-filter: invert(1) hue-rotate(180deg);   /* the brand kit ships light-on-dark art */
+  --stars: 0;
 }

@@ -14,7 +14,46 @@ const SEG_OPS = {
   GREATER_THAN: (a, b) => Number(a) > Number(b), GREATER_THAN_INCLUSIVE: (a, b) => Number(a) >= Number(b),
 };
 const HINT_COST = 40;
+const OP_TEXT = { lt: '<', lte: '<=', gt: '>', gte: '>=', eq: '=', neq: '!=' };
 const OPS = { lt: (a, b) => a < b, lte: (a, b) => a <= b, gt: (a, b) => a > b, gte: (a, b) => a >= b, eq: (a, b) => a === b, neq: (a, b) => a !== b };
+
+/**
+ * Health lost per second by a failing system, paced to the mission clock: leave the release exactly as broken as it was
+ * and the system reaches zero when the timer does. Breaking it for more people drains faster, fewer drains slower.
+ * Practice missions never drop below a visible floor, so they cannot be lost.
+ */
+function drainPerSecond(m, run, systemId, hit, population) {
+  if (m.practice) return run.health[systemId] > 25 ? 0.5 : 0;
+  const atStart = (run.initialHits && run.initialHits[systemId]) || Math.max(1, Math.ceil(population * 0.4));
+  return (100 / m.timeLimitSec) * (hit / atStart);
+}
+
+/** A mission with one of its alternative root causes applied. The base definition is the variant called "base". */
+function scenarioFor(m, variant) {
+  if (!variant) return m;
+  return {
+    ...m,
+    failures: variant.failures, benefits: variant.benefits, solution: variant.solution, debrief: variant.debrief,
+    hints: variant.hints, takeaway: variant.takeaway || m.takeaway,
+    features: m.features.map((f) => (variant.describe && variant.describe[f.name] ? { ...f, description: variant.describe[f.name] } : f)),
+  };
+}
+
+/**
+ * Which root cause does this run use? Nothing requested: the base cause (tests, the CLI skill and deep links stay
+ * reproducible). "same": replay the last one (Reset). "random": any cause except the last one. Or an explicit id.
+ */
+function pickVariant(m, requested, previous, random = Math.random) {
+  const ids = ['base', ...(m.variants || []).map((v) => v.id)];
+  if (!requested) return 'base';
+  if (requested === 'same') return ids.includes(previous) ? previous : 'base';
+  if (requested === 'random') {
+    const pool = ids.length > 1 ? ids.filter((id) => id !== previous) : ids;
+    return pool[Math.floor(random() * pool.length)];
+  }
+  if (!ids.includes(requested)) throw new HttpError(400, 'Unknown variant');
+  return requested;
+}
 
 /** Preflight for contributed mission JSON: friendly errors before anything touches Flagsmith. */
 function validateMission(m, file) {
@@ -36,6 +75,14 @@ function validateMission(m, file) {
   }
   for (const b of m.benefits) if (!features.has(b.feature)) bad(`benefit references unknown feature "${b.feature}"`);
   if (m.solution && m.solution.segment && !segments.has(m.solution.segment)) bad(`solution references unknown segment "${m.solution.segment}"`);
+  const variantIds = new Set(['base']);
+  for (const v of m.variants || []) {
+    if (!v || !/^[a-z0-9-]{1,30}$/.test(v.id) || variantIds.has(v.id)) bad('every variant needs a unique lowercase "id" (not "base")');
+    variantIds.add(v.id);
+    for (const k of ['failures', 'benefits', 'hints']) if (!Array.isArray(v[k]) || !v[k].length) bad(`variant "${v.id}" needs a non-empty "${k}"`);
+    if (!v.solution || !v.debrief) bad(`variant "${v.id}" needs "solution" and "debrief"`);
+    validateMission({ ...scenarioFor(m, v), variants: undefined }, `${file} (variant ${v.id})`);
+  }
 }
 
 function loadMissions() {
@@ -56,7 +103,11 @@ class Engine {
     this.projects = {};   // missionId -> { projectId, envId, envKey, featureIds, segmentIds }
     this.runs = {};       // missionId -> run state
     this.cache = {};      // missionId -> { at, snapshot }
+    this.lastVariant = {}; // missionId -> root cause used by the latest run
   }
+
+  /** The mission as the current run sees it: the base definition, or one of its alternative root causes. */
+  active(mId) { return (this.runs[mId] && this.runs[mId].scenario) || this.missions[mId]; }
 
   async init() {
     await this.fs.waitUntilReady();
@@ -137,15 +188,18 @@ class Engine {
     }
     // identity overrides are removed above; env-level enabled state and value go back to the initial values
     const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?page_size=200`)).results;
-    // identity overrides are NOT in the environment-wide list: ask each identity (pages of 100) for its own feature states
+    // identity overrides are NOT in the environment-wide list: ask each identity for its own feature states. Only the
+    // mission's own population can affect the incident, so other identities (every experiment player gets one) are
+    // skipped: otherwise each new player would make every start slower.
     const own = new Set(Object.values(c.featureIds));
+    const population = new Set(m.population.map((p) => p.id));
     for (let url = `/environments/${c.envKey}/identities/?page_size=100`; url;) {
       const page = await this.fs.admin('GET', url);
-      for (const ident of page.results) {
+      await Promise.all(page.results.filter((i) => population.has(i.identifier)).map(async (ident) => {
         const ov = (await this.fs.admin('GET', `/environments/${c.envKey}/identities/${ident.id}/featurestates/`)).results || [];
         for (const st of ov.filter((x) => own.has(x.feature))) await this.fs.admin('DELETE', `/environments/${c.envKey}/identities/${ident.id}/featurestates/${st.id}/`, undefined, { ok404: true });
-      }
-      url = page.next ? page.next.replace(/^https?:\/\/[^/]+\/api\/v1/, '') : null;
+      }));
+      url = page.next ? page.next.slice(page.next.indexOf('/api/v1') + '/api/v1'.length) : null;
     }
     for (const f of m.features) {
       const st = states.find((s) => s.feature === c.featureIds[f.name] && !s.feature_segment && !s.identity);
@@ -168,7 +222,7 @@ class Engine {
   async snapshot(mId, force = false) {
     const cached = this.cache[mId];
     if (!force && cached && Date.now() - cached.at < 1500) return cached.snapshot;
-    const m = this.missions[mId]; const c = this.use(mId);
+    const m = this.active(mId); const c = this.use(mId);
     const crew = await Promise.all(m.population.map(async (p) => {
       const all = await this.fs.evaluateIdentity(c.envKey, p.id, p.traits, this.floatProps(m));
       // the Flagsmith project is shared by every mission (and the experiment): only show this mission's flags
@@ -190,7 +244,7 @@ class Engine {
 
   // Everything a player (or an agent) may look at, mirroring what the Flagsmith UI shows.
   async console(mId) {
-    const m = this.missions[mId]; const c = this.use(mId);
+    const m = this.active(mId); const c = this.use(mId);
     const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?page_size=200`)).results;
     const fsegs = [];
     for (const f of m.features) fsegs.push(...(await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${c.featureIds[f.name]}`)).results);
@@ -214,40 +268,42 @@ class Engine {
 
   // ---------- actions (every state change goes through Flagsmith's Admin API) ----------
   async apply(mId, a) {
-    const m = this.missions[mId]; const c = this.use(mId); const run = this.runs[mId];
+    const m = this.active(mId); const c = this.use(mId); const run = this.runs[mId];
     if (!m.features.find((f) => f.name === a.feature)) throw new HttpError(400, 'Unknown feature');
     const fid = c.featureIds[a.feature];
     const before = await this.snapshot(mId, true);
     let desc; let createdFsg = null;
+    const calls = []; // the real Admin API requests behind this change, shown to the player
+    const admin = (method, path, body, opts) => { calls.push(`${method} /api/v1${path.split('?')[0]}`); return this.fs.admin(method, path, body, opts); };
     try {
     if (a.type === 'set_flag') {
-      const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?feature=${fid}`)).results;
+      const states = (await admin('GET', `/environments/${c.envKey}/featurestates/?feature=${fid}`)).results;
       const st = states.find((s) => !s.feature_segment && !s.identity);
       if (!st) throw new HttpError(409, 'Feature state not found in this environment');
-      await this.fs.admin('PATCH', `/environments/${c.envKey}/featurestates/${st.id}/`, { enabled: !!a.enabled });
+      await admin('PATCH', `/environments/${c.envKey}/featurestates/${st.id}/`, { enabled: !!a.enabled });
       desc = `set ${a.feature} = ${a.enabled ? 'ON' : 'OFF'} for EVERYONE`;
     } else if (a.type === 'segment_override') {
       const sid = c.segmentIds[a.segment];
       if (!sid) throw new HttpError(400, 'Unknown segment');
-      const existing = (await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${fid}`)).results.find((x) => x.segment === sid);
+      const existing = (await admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${fid}`)).results.find((x) => x.segment === sid);
       let fsgId = existing && existing.id;
       if (!fsgId) {
-        const created = await this.fs.admin('POST', '/features/feature-segments/', { feature: fid, segment: sid, environment: c.envId, priority: 0 });
+        const created = await admin('POST', '/features/feature-segments/', { feature: fid, segment: sid, environment: c.envId, priority: 0 });
         fsgId = created.id; createdFsg = created.id;
       }
-      const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?feature=${fid}`)).results;
+      const states = (await admin('GET', `/environments/${c.envKey}/featurestates/?feature=${fid}`)).results;
       const st = states.find((s) => s.feature_segment === fsgId);
-      if (st) await this.fs.admin('PATCH', `/environments/${c.envKey}/featurestates/${st.id}/`, { enabled: !!a.enabled });
+      if (st) await admin('PATCH', `/environments/${c.envKey}/featurestates/${st.id}/`, { enabled: !!a.enabled });
       else {
         const f = m.features.find((x) => x.name === a.feature);
-        await this.fs.admin('POST', `/environments/${c.envKey}/featurestates/`, { feature: fid, environment: c.envId, feature_segment: fsgId, enabled: !!a.enabled, feature_state_value: { type: 'unicode', string_value: f.value || '' } });
+        await admin('POST', `/environments/${c.envKey}/featurestates/`, { feature: fid, environment: c.envId, feature_segment: fsgId, enabled: !!a.enabled, feature_state_value: { type: 'unicode', string_value: f.value || '' } });
       }
       desc = `override ${a.feature} = ${a.enabled ? 'ON' : 'OFF'} for segment "${a.segment}"`;
     } else if (a.type === 'remove_override') {
       const sid = c.segmentIds[a.segment];
-      const existing = (await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${fid}`)).results.find((x) => x.segment === sid);
+      const existing = (await admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${fid}`)).results.find((x) => x.segment === sid);
       if (!existing) throw new HttpError(409, 'There is no such override to remove'); // a no-op must not be logged or scored as a change
-      await this.fs.admin('DELETE', `/features/feature-segments/${existing.id}/`);
+      await admin('DELETE', `/features/feature-segments/${existing.id}/`);
       desc = `removed override on ${a.feature} for segment "${a.segment}"`;
     } else throw new HttpError(400, 'Unknown action type');
     } catch (e) {
@@ -262,7 +318,9 @@ class Engine {
 
     const after = await this.snapshot(mId, true);
     run.actions += 1;
-    run.log.push({ t: Date.now(), kind: 'change', text: desc, approvedBy: a.approver || 'engineer', affectedBefore: before.affected, affectedAfter: after.affected });
+    calls.push(`POST /api/v1/identities/ (${m.population.length} identities re-evaluated)`);
+    const action = { type: a.type, feature: a.feature, segment: a.segment, enabled: a.enabled };
+    run.log.push({ t: Date.now(), kind: 'change', text: desc, approvedBy: a.approver || 'engineer', affectedBefore: before.affected, affectedAfter: after.affected, action, calls });
     await this.tick(mId);
     return { description: desc, affectedBefore: before.affected, affectedAfter: after.affected };
   }
@@ -282,31 +340,35 @@ class Engine {
   }
 
   // ---------- simulation clock, health, verdict ----------
-  async start(mId, player) {
+  async start(mId, player, requested) {
     const run = this.runs[mId];
+    const variant = pickVariant(this.missions[mId], requested, this.lastVariant[mId]);
     await this.resetState(this.missions[mId]);
+    this.lastVariant[mId] = variant;
+    run.scenario = scenarioFor(this.missions[mId], (this.missions[mId].variants || []).find((v) => v.id === variant));
     Object.assign(run, { status: 'running', startedAt: Date.now(), resolvedAt: null, log: [{ t: Date.now(), kind: 'sys', text: 'Mission started. All changes are audited.' }], health: Object.fromEntries(this.missions[mId].systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, hintsUsed: 0, player: player || null, token: Date.now() + ':' + Math.random() });
     delete this.cache[mId];
     const first = await this.snapshot(mId, true);
     run.initial = first.crew.map((x) => ({ id: x.id, traits: x.traits, flags: x.flags, failing: x.failing }));
+    run.initialHits = Object.fromEntries(this.missions[mId].systems.map((s) => [s.id, first.crew.filter((x) => x.failures.some((f) => f.system === s.id)).length]));
     return this.state(mId);
   }
 
   async tick(mId) {
-    const m = this.missions[mId]; const run = this.runs[mId];
+    const m = this.active(mId); const run = this.runs[mId];
     const snap = await this.snapshot(mId);
     const now = Date.now(); const dt = Math.min(5, (now - run.lastTick) / 1000); run.lastTick = now;
     if (run.status === 'running' || run.status === 'resolved') {
       for (const s of m.systems) {
         const hit = snap.crew.filter((x) => x.failures.some((f) => f.system === s.id)).length;
-        if (hit > 0) run.health[s.id] = Math.max(0, run.health[s.id] - (hit / snap.crew.length) * 2.2 * dt * 3);
+        if (hit > 0) run.health[s.id] = Math.max(0, run.health[s.id] - drainPerSecond(m, run, s.id, hit, snap.crew.length) * dt);
         else run.health[s.id] = Math.min(100, run.health[s.id] + 6 * dt);
       }
     }
     if (run.status === 'running') {
       const elapsed = (now - run.startedAt) / 1000;
       if (snap.affected === 0) await this.resolve(mId, snap, elapsed);
-      else if (elapsed >= m.timeLimitSec || Object.values(run.health).some((h) => h <= 0)) {
+      else if (!m.practice && (elapsed >= m.timeLimitSec || Object.values(run.health).some((h) => h <= 0))) {
         run.status = 'failed'; run.resolvedAt = now;
         run.result = { grade: 'F', score: 0, text: m.debrief.F, affected: snap.affected };
       }
@@ -315,7 +377,7 @@ class Engine {
   }
 
   async resolve(mId, snap, elapsed) {
-    const m = this.missions[mId]; const run = this.runs[mId];
+    const m = this.active(mId); const run = this.runs[mId];
     // collateral: healthy crew who lost ANY mission benefit; unrelated: flags the mission never needed touched, per identity
     const lost = (x) => m.benefits.some((b) => !(x.flags[b.feature] && x.flags[b.feature].enabled));
     const collateral = snap.crew.filter((x) => !x.wouldFail && lost(x)).length;
@@ -338,7 +400,7 @@ class Engine {
   }
 
   async hint(mId) {
-    const m = this.missions[mId]; const run = this.runs[mId];
+    const m = this.active(mId); const run = this.runs[mId];
     const all = this.hintsFor(m);
     if (run.status !== 'running') return { hint: null, used: run.hintsUsed, total: all.length };
     if (run.hintsUsed < all.length) {
@@ -351,7 +413,7 @@ class Engine {
   // Blast-radius ESTIMATE from the segment rule. Flagsmith remains the source of truth once applied
   // (a local estimate can differ, e.g. numeric edge cases), so the UI labels it as an estimate.
   preview(mId, a) {
-    const m = this.missions[mId];
+    const m = this.active(mId);
     const snap = (this.cache[mId] && this.cache[mId].snapshot) || null;
     let affected;
     if (a.type === 'set_flag') affected = m.population;
@@ -381,7 +443,7 @@ class Engine {
 
   // Postmortem built ONLY from what was actually recorded in the audit log and verified result.
   postmortem(mId) {
-    const m = this.missions[mId]; const run = this.runs[mId];
+    const m = this.active(mId); const run = this.runs[mId];
     const changes = run.log.filter((l) => l.kind === 'change');
     const t0 = run.startedAt || Date.now();
     const lines = [`# Postmortem: ${m.title}`, '', `**Environment:** ${mId} (self-hosted Flagsmith, training)`, `**Status:** ${run.status}${run.result ? ` — grade ${run.result.grade}, score ${run.result.score}` : ''}`, '', '## Timeline'];
@@ -397,7 +459,7 @@ class Engine {
 
   /** Flight recorder: a portable incident record. Everything here was observed from Flagsmith or logged by the server. */
   async recorder(mId) {
-    const m = this.missions[mId]; const run = this.runs[mId];
+    const m = this.active(mId); const run = this.runs[mId];
     const snap = await this.snapshot(mId, true);
     const slim = (crew) => crew.map((x) => ({ id: x.id, traits: x.traits, failing: x.failing, flags: Object.fromEntries(Object.entries(x.flags).map(([k, f]) => [k, { enabled: f.enabled, reason: f.reason }])) }));
     return {
@@ -413,7 +475,7 @@ class Engine {
   }
 
   async state(mId) {
-    const m = this.missions[mId]; const run = this.runs[mId];
+    const m = this.active(mId); const run = this.runs[mId];
     const snap = await this.tick(mId);
     const elapsed = run.startedAt ? ((run.resolvedAt || Date.now()) - run.startedAt) / 1000 : 0;
     const systems = m.systems.map((s) => {
@@ -422,12 +484,14 @@ class Engine {
       return { id: s.id, label: s.label, health: h, status: hit ? (h < 40 ? 'CRITICAL' : 'DEGRADED') : (h < 100 ? 'RECOVERING' : 'NOMINAL') };
     });
     return {
-      mission: { id: m.id, title: m.title, ship: m.ship, scene: m.scene || 'space', briefing: m.briefing, timeLimitSec: m.timeLimitSec },
+      mission: { id: m.id, title: m.title, ship: m.ship, scene: m.scene || 'space', briefing: m.briefing, timeLimitSec: m.timeLimitSec, practice: !!m.practice },
+      takeaway: run.result ? m.takeaway || null : null,
       status: run.status, elapsed: Math.round(elapsed), remaining: Math.max(0, m.timeLimitSec - Math.round(elapsed)),
       systems, crew: snap.crew.map((x) => ({ id: x.id, label: x.label, traits: x.traits, flags: x.flags, failing: x.failing, protected: x.protected, failures: x.failures })),
-      affected: snap.affected, total: snap.crew.length, hints: { used: run.hintsUsed, total: this.hintsFor(m).length, cost: HINT_COST }, log: run.log.slice(-30), result: run.result,
+      affected: snap.affected, total: snap.crew.length, hints: { used: run.hintsUsed, total: this.hintsFor(m).length, cost: HINT_COST }, log: run.log.slice(-30),
+      result: run.result && { ...run.result, cause: m.failures.map((f) => ({ feature: f.feature, rule: `${f.identity.trait} ${OP_TEXT[f.identity.op]} ${f.identity.value}`, effect: f.effect })), solution: m.solution },
     };
   }
 }
 
-module.exports = { validateMission, Engine, PROJECT_NAME };
+module.exports = { validateMission, scenarioFor, pickVariant, Engine, PROJECT_NAME };

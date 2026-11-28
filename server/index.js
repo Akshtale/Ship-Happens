@@ -6,6 +6,7 @@ const { Engine } = require('./engine');
 const { Director } = require('./director');
 const { Experiment } = require('./experiment');
 const { Proposals } = require('./proposals');
+const { investigate } = require('./agent');
 const { HttpError, isId, parseAction, str, int, hostName } = require('./validate');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -105,7 +106,9 @@ async function api(req, res, url) {
 
   const parts = url.pathname.split('/').filter(Boolean); // api, missions, :id, verb
   if (parts[1] === 'missions' && parts.length === 2 && req.method === 'GET')
-    return send(res, 200, Object.values(engine.missions).map((m) => ({ id: m.id, title: m.title, ship: m.ship, difficulty: m.difficulty, timeLimitSec: m.timeLimitSec, generated: !!m.generatedBy })));
+    return send(res, 200, Object.values(engine.missions)
+      .map((m) => ({ id: m.id, title: m.title, ship: m.ship, scene: m.scene || 'space', briefing: m.briefing || [], realWorld: m.realWorld || null, causes: 1 + (m.variants || []).length, difficulty: m.difficulty, timeLimitSec: m.timeLimitSec, generated: !!m.generatedBy, practice: !!m.practice, order: m.order === undefined ? 99 : m.order }))
+      .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title)));
 
   if (parts[1] === 'missions' && parts.length === 4) {
     const id = parts[2];
@@ -119,10 +122,15 @@ async function api(req, res, url) {
     if (verb === 'environment' && m === 'GET') return send(res, 200, engine.environmentInfo(id)); // client-side SDK key: public by design
     if (verb === 'start' && m === 'POST') {
       const player = str(body.player, 'player', 40);
-      return send(res, 200, await engine.start(id, player));
+      const variant = body.variant === undefined ? undefined : str(body.variant, 'variant', 30);
+      return send(res, 200, await engine.start(id, player, variant));
     }
     if (verb === 'reset' && m === 'POST') { await engine.provision(engine.missions[id]); return send(res, 200, await engine.state(id)); }
     if (verb === 'hint' && m === 'POST') return send(res, 200, await engine.hint(id));
+    if (verb === 'agent' && m === 'POST') { // read-only on Flagsmith: it proposes, a human approves through /proposals
+      const exclude = Array.isArray(body.exclude) ? body.exclude.slice(0, 20).map((x) => str(x, 'exclude', 80)) : [];
+      return send(res, 200, await investigate(engine, id, exclude));
+    }
     if (verb === 'proposals' && m === 'POST') {
       if (engine.runs[id].status !== 'running') throw new HttpError(409, 'Mission is not running. Start it first.');
       const action = parseAction(body, engine.missions[id]);

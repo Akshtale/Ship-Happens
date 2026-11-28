@@ -1,45 +1,203 @@
 {
   "id": "oxygen-crisis",
+  "order": 1,
   "title": "The Oxygen Crisis",
   "ship": "SS PRODUCTION",
   "difficulty": 1,
   "timeLimitSec": 300,
   "briefing": [
-    "A new oxygen-filter feature was deployed 7 minutes ago.",
-    "It works for most of the crew. A specific group is suffocating.",
-    "You have the Flagsmith console. Find out WHY, then fix it with the smallest blast radius.",
-    "Rolling everything back works... but the board will ask why we threw away a working upgrade."
+    "Several releases are live behind feature flags aboard SS Production.",
+    "Most of the crew are fine. One specific group has started failing.",
+    "Find which flag and which group, then mitigate with the smallest blast radius. Do not assume it is the same cause as last time."
   ],
   "systems": [
-    { "id": "oxygen", "label": "OXYGEN" },
-    { "id": "reactor", "label": "REACTOR" },
-    { "id": "navigation", "label": "NAVIGATION" },
-    { "id": "comms", "label": "COMMUNICATIONS" }
+    {
+      "id": "oxygen",
+      "label": "OXYGEN"
+    },
+    {
+      "id": "reactor",
+      "label": "REACTOR"
+    },
+    {
+      "id": "navigation",
+      "label": "NAVIGATION"
+    },
+    {
+      "id": "comms",
+      "label": "COMMUNICATIONS"
+    }
   ],
   "features": [
-    { "name": "oxygen_filter_v2", "enabled": true, "value": "{\"regulator\":\"v2\"}", "description": "Next-gen CO2 scrubber. Needs suit regulator firmware handshake." },
-    { "name": "reactor_autotune", "enabled": true, "value": "{\"gain\":0.4}", "description": "Auto-tunes reactor output. Unrelated, behaving." },
-    { "name": "comms_mesh_v2", "enabled": false, "value": "", "description": "Experimental comms mesh. Off for now." },
-    { "name": "nav_holo_overlay", "enabled": true, "value": "", "description": "Holographic nav overlay. Cosmetic." }
+    {
+      "name": "oxygen_filter_v2",
+      "enabled": true,
+      "value": "{\"regulator\":\"v2\"}",
+      "description": "Released today: next-gen CO2 scrubber. Needs the v2 regulator handshake (suit firmware 3.0 or newer)."
+    },
+    {
+      "name": "reactor_autotune",
+      "enabled": true,
+      "value": "{\"gain\":0.4}",
+      "description": "Released this week: automatic reactor tuning. Takes over some manual controls."
+    },
+    {
+      "name": "comms_mesh_v2",
+      "enabled": false,
+      "value": "",
+      "description": "New comms mesh. Not rolled out yet."
+    },
+    {
+      "name": "nav_holo_overlay",
+      "enabled": true,
+      "value": "",
+      "description": "Released this week: holographic navigation overlay. Needs a projector map for each deck."
+    }
   ],
   "segments": [
-    { "name": "legacy-suits", "description": "Crew whose suit firmware is older than 3.0", "conditions": [ { "property": "suit_firmware", "operator": "LESS_THAN", "value": "3" } ] },
-    { "name": "deck-7", "description": "Everyone stationed on deck 7", "conditions": [ { "property": "deck", "operator": "EQUAL", "value": "7" } ] },
-    { "name": "engineering", "description": "Engineering department", "conditions": [ { "property": "department", "operator": "EQUAL", "value": "engineering" } ] }
+    {
+      "name": "legacy-suits",
+      "description": "Crew whose suit firmware is older than 3.0",
+      "conditions": [
+        {
+          "property": "suit_firmware",
+          "operator": "LESS_THAN",
+          "value": "3"
+        }
+      ]
+    },
+    {
+      "name": "deck-7",
+      "description": "Everyone stationed on deck 7",
+      "conditions": [
+        {
+          "property": "deck",
+          "operator": "EQUAL",
+          "value": "7"
+        }
+      ]
+    },
+    {
+      "name": "engineering",
+      "description": "Engineering department",
+      "conditions": [
+        {
+          "property": "department",
+          "operator": "EQUAL",
+          "value": "engineering"
+        }
+      ]
+    }
   ],
   "population": [
-    { "id": "crew_01", "label": "Ens. Okafor",   "traits": { "suit_firmware": 4, "deck": 2, "department": "bridge" } },
-    { "id": "crew_02", "label": "Lt. Varga",     "traits": { "suit_firmware": 2, "deck": 7, "department": "engineering" } },
-    { "id": "crew_03", "label": "Dr. Lindqvist", "traits": { "suit_firmware": 5, "deck": 3, "department": "medical" } },
-    { "id": "crew_04", "label": "Cpl. Mbeki",    "traits": { "suit_firmware": 1, "deck": 5, "department": "security" } },
-    { "id": "crew_05", "label": "Tech Ruiz",     "traits": { "suit_firmware": 4, "deck": 7, "department": "engineering" } },
-    { "id": "crew_06", "label": "Nav. Tanaka",   "traits": { "suit_firmware": 3, "deck": 1, "department": "bridge" } },
-    { "id": "crew_07", "label": "Chef Dubois",   "traits": { "suit_firmware": 2, "deck": 4, "department": "galley" } },
-    { "id": "crew_08", "label": "Eng. Petrov",   "traits": { "suit_firmware": 5, "deck": 7, "department": "engineering" } },
-    { "id": "crew_09", "label": "Pilot Nakamura","traits": { "suit_firmware": 4, "deck": 1, "department": "bridge" } },
-    { "id": "crew_10", "label": "Medic Adeyemi", "traits": { "suit_firmware": 1, "deck": 3, "department": "medical" } },
-    { "id": "crew_11", "label": "Gunner Silva",  "traits": { "suit_firmware": 3, "deck": 5, "department": "security" } },
-    { "id": "crew_12", "label": "Cadet Novak",   "traits": { "suit_firmware": 2, "deck": 6, "department": "cadet" } }
+    {
+      "id": "crew_01",
+      "label": "Ens. Okafor",
+      "traits": {
+        "suit_firmware": 4,
+        "deck": 2,
+        "department": "bridge"
+      }
+    },
+    {
+      "id": "crew_02",
+      "label": "Lt. Varga",
+      "traits": {
+        "suit_firmware": 2,
+        "deck": 7,
+        "department": "engineering"
+      }
+    },
+    {
+      "id": "crew_03",
+      "label": "Dr. Lindqvist",
+      "traits": {
+        "suit_firmware": 5,
+        "deck": 3,
+        "department": "medical"
+      }
+    },
+    {
+      "id": "crew_04",
+      "label": "Cpl. Mbeki",
+      "traits": {
+        "suit_firmware": 1,
+        "deck": 5,
+        "department": "security"
+      }
+    },
+    {
+      "id": "crew_05",
+      "label": "Tech Ruiz",
+      "traits": {
+        "suit_firmware": 4,
+        "deck": 2,
+        "department": "engineering"
+      }
+    },
+    {
+      "id": "crew_06",
+      "label": "Nav. Tanaka",
+      "traits": {
+        "suit_firmware": 3,
+        "deck": 1,
+        "department": "bridge"
+      }
+    },
+    {
+      "id": "crew_07",
+      "label": "Chef Dubois",
+      "traits": {
+        "suit_firmware": 2,
+        "deck": 7,
+        "department": "galley"
+      }
+    },
+    {
+      "id": "crew_08",
+      "label": "Eng. Petrov",
+      "traits": {
+        "suit_firmware": 5,
+        "deck": 7,
+        "department": "engineering"
+      }
+    },
+    {
+      "id": "crew_09",
+      "label": "Pilot Nakamura",
+      "traits": {
+        "suit_firmware": 4,
+        "deck": 1,
+        "department": "bridge"
+      }
+    },
+    {
+      "id": "crew_10",
+      "label": "Medic Adeyemi",
+      "traits": {
+        "suit_firmware": 1,
+        "deck": 3,
+        "department": "medical"
+      }
+    },
+    {
+      "id": "crew_11",
+      "label": "Gunner Silva",
+      "traits": {
+        "suit_firmware": 3,
+        "deck": 5,
+        "department": "security"
+      }
+    },
+    {
+      "id": "crew_12",
+      "label": "Cadet Novak",
+      "traits": {
+        "suit_firmware": 2,
+        "deck": 6,
+        "department": "cadet"
+      }
+    }
   ],
   "failures": [
     {
@@ -47,17 +205,125 @@
       "system": "oxygen",
       "feature": "oxygen_filter_v2",
       "whenEnabled": true,
-      "identity": { "trait": "suit_firmware", "op": "lt", "value": 3 },
+      "identity": {
+        "trait": "suit_firmware",
+        "op": "lt",
+        "value": 3
+      },
       "effect": "Suit regulator rejects the v2 handshake. O2 flow cut."
     }
   ],
   "benefits": [
-    { "feature": "oxygen_filter_v2", "label": "v2 filtration kept for crew that can use it" }
+    {
+      "feature": "oxygen_filter_v2",
+      "label": "v2 filtration kept for crew that can use it"
+    }
   ],
-  "solution": { "segment": "legacy-suits", "feature": "oxygen_filter_v2", "enabled": false },
+  "solution": {
+    "segment": "legacy-suits",
+    "feature": "oxygen_filter_v2",
+    "enabled": false
+  },
   "debrief": {
     "S": "Surgical. The v2 upgrade stays on for everyone who can use it; only legacy suits are held back.",
     "B": "Crew saved, but you threw away a working upgrade for everyone. A segment override would have kept it.",
     "F": "The ship is not OK. Check which crew members are affected and what they have in common."
-  }
+  },
+  "realWorld": {
+    "equivalent": "A release that works on current clients but breaks one cohort: old firmware, an old app build, one region or one team.",
+    "impact": "Part of your user base is down while everyone else is fine, so overall dashboards can still look healthy."
+  },
+  "takeaway": "Version-gated features fail for old clients first. A segment on the version trait lets you protect them without taking the release away from everyone else.",
+  "variants": [
+    {
+      "id": "deck",
+      "describe": {
+        "oxygen_filter_v2": "Released today: next-gen CO2 scrubber. Needs the v2 regulator handshake (suit firmware 3.0 or newer).",
+        "reactor_autotune": "Released this week: automatic reactor tuning. Takes over some manual controls.",
+        "comms_mesh_v2": "New comms mesh. Not rolled out yet.",
+        "nav_holo_overlay": "Released this week: holographic navigation overlay. Needs a projector map for each deck."
+      },
+      "failures": [
+        {
+          "id": "deck-map",
+          "system": "navigation",
+          "feature": "nav_holo_overlay",
+          "whenEnabled": true,
+          "identity": {
+            "trait": "deck",
+            "op": "eq",
+            "value": 7
+          },
+          "effect": "The overlay has no projector map for deck 7. Navigation consoles freeze."
+        }
+      ],
+      "benefits": [
+        {
+          "feature": "nav_holo_overlay",
+          "label": "overlay kept on decks that can show it"
+        }
+      ],
+      "solution": {
+        "segment": "deck-7",
+        "feature": "nav_holo_overlay",
+        "enabled": false
+      },
+      "takeaway": "Location or region rollouts fail where a local dependency is missing. Target the segment for that location while the dependency is fixed.",
+      "hints": [
+        "Open someone who is failing and someone who is healthy. Compare their traits one by one.",
+        "Read each segment rule. Which one matches every failing identity and none of the healthy ones?",
+        "Create a segment override: nav_holo_overlay off for \"deck-7\". No global rollback needed."
+      ],
+      "debrief": {
+        "S": "Targeted mitigation. Only \"deck-7\" lost nav_holo_overlay; everyone else kept it.",
+        "B": "The incident is over, but people who were unaffected lost a working feature. A segment override would have kept it for them.",
+        "F": "Some identities are still failing. Look for the trait they all share."
+      }
+    },
+    {
+      "id": "department",
+      "describe": {
+        "oxygen_filter_v2": "Released today: next-gen CO2 scrubber. Needs the v2 regulator handshake (suit firmware 3.0 or newer).",
+        "reactor_autotune": "Released this week: automatic reactor tuning. Takes over some manual controls.",
+        "comms_mesh_v2": "New comms mesh. Not rolled out yet.",
+        "nav_holo_overlay": "Released this week: holographic navigation overlay. Needs a projector map for each deck."
+      },
+      "failures": [
+        {
+          "id": "manual-override",
+          "system": "reactor",
+          "feature": "reactor_autotune",
+          "whenEnabled": true,
+          "identity": {
+            "trait": "department",
+            "op": "eq",
+            "value": "engineering"
+          },
+          "effect": "Autotune locks the manual override that engineering depends on."
+        }
+      ],
+      "benefits": [
+        {
+          "feature": "reactor_autotune",
+          "label": "autotune kept for teams it does not block"
+        }
+      ],
+      "solution": {
+        "segment": "engineering",
+        "feature": "reactor_autotune",
+        "enabled": false
+      },
+      "takeaway": "A feature can be correct and still break one role’s workflow. A segment on role or team keeps it on for everyone it helps.",
+      "hints": [
+        "Open someone who is failing and someone who is healthy. Compare their traits one by one.",
+        "Read each segment rule. Which one matches every failing identity and none of the healthy ones?",
+        "Create a segment override: reactor_autotune off for \"engineering\". No global rollback needed."
+      ],
+      "debrief": {
+        "S": "Targeted mitigation. Only \"engineering\" lost reactor_autotune; everyone else kept it.",
+        "B": "The incident is over, but people who were unaffected lost a working feature. A segment override would have kept it for them.",
+        "F": "Some identities are still failing. Look for the trait they all share."
+      }
+    }
+  ]
 }

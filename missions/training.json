@@ -1,0 +1,144 @@
+{
+  "id": "training",
+  "order": 0,
+  "practice": true,
+  "title": "First Day: The Stuck Airlock",
+  "ship": "TRAINING SHUTTLE",
+  "difficulty": 1,
+  "timeLimitSec": 900,
+  "briefing": [
+    "Welcome aboard. A new airlock feature, airlock_autoseal_v2, was just switched on for the whole crew.",
+    "Some crew members are now locked out. Work out what they have in common, then switch the new feature off for that group only.",
+    "This is a practice run: there is no countdown and you cannot lose."
+  ],
+  "systems": [
+    {
+      "id": "airlock",
+      "label": "AIRLOCK"
+    },
+    {
+      "id": "power",
+      "label": "POWER"
+    },
+    {
+      "id": "helm",
+      "label": "HELM"
+    },
+    {
+      "id": "radio",
+      "label": "RADIO"
+    }
+  ],
+  "features": [
+    {
+      "name": "airlock_autoseal_v2",
+      "enabled": true,
+      "value": "",
+      "description": "NEW today. Automatic airlock sealing. Needs a version 2 crew badge."
+    },
+    {
+      "name": "cabin_lighting",
+      "enabled": true,
+      "value": "",
+      "description": "Warmer cabin lights. Unrelated."
+    }
+  ],
+  "segments": [
+    {
+      "name": "old-badges",
+      "description": "Crew still carrying a version 1 badge",
+      "conditions": [
+        {
+          "property": "badge_version",
+          "operator": "LESS_THAN",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "name": "night-shift",
+      "description": "Crew on the night shift",
+      "conditions": [
+        {
+          "property": "shift",
+          "operator": "EQUAL",
+          "value": "night"
+        }
+      ]
+    }
+  ],
+  "population": [
+    {
+      "id": "trainee_01",
+      "label": "Sam Ortega",
+      "traits": {
+        "badge_version": 2,
+        "shift": "day"
+      }
+    },
+    {
+      "id": "trainee_02",
+      "label": "Priya Nair",
+      "traits": {
+        "badge_version": 1,
+        "shift": "day"
+      }
+    },
+    {
+      "id": "trainee_03",
+      "label": "Jonas Berg",
+      "traits": {
+        "badge_version": 3,
+        "shift": "night"
+      }
+    },
+    {
+      "id": "trainee_04",
+      "label": "Mei Tan",
+      "traits": {
+        "badge_version": 1,
+        "shift": "night"
+      }
+    }
+  ],
+  "failures": [
+    {
+      "id": "badge-handshake",
+      "system": "airlock",
+      "feature": "airlock_autoseal_v2",
+      "whenEnabled": true,
+      "identity": {
+        "trait": "badge_version",
+        "op": "lt",
+        "value": 2
+      },
+      "effect": "Version 1 badge cannot answer the auto-seal check. Locked out."
+    }
+  ],
+  "benefits": [
+    {
+      "feature": "airlock_autoseal_v2",
+      "label": "auto-seal kept for crew with new badges"
+    }
+  ],
+  "solution": {
+    "segment": "old-badges",
+    "feature": "airlock_autoseal_v2",
+    "enabled": false
+  },
+  "hints": [
+    "Click a red crew card, then a green one. Which trait is different?",
+    "badge_version separates them. Shift does not: locked-out crew work both shifts.",
+    "On airlock_autoseal_v2, choose the segment old-badges and press Override off."
+  ],
+  "debrief": {
+    "S": "Perfect. Only the crew with old badges lost the new feature. Everyone else kept it.",
+    "B": "Everyone can get through now, but people who could use the new feature lost it too. Next time, target only the affected group.",
+    "F": "Some crew are still locked out."
+  },
+  "realWorld": {
+    "equivalent": "A new sign-in or access feature that locks out users on an old client or credential version.",
+    "impact": "Some people cannot get in at all, while others notice nothing."
+  },
+  "takeaway": "When a new feature depends on something newer on the client, create a segment for the old clients before you roll it out."
+}

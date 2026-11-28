@@ -1,14 +1,29 @@
 import { $, $$, api, esc, fmtTime, announce, toast, store, reducedMotion, setHtml } from './util.js';
-import { beep, jingle, alarm, isMuted, setMuted } from './audio.js';
+import { beep, jingle, isMuted, setMuted } from './audio.js';
 import { startStars } from './stars.js';
 import { renderShip } from './ship.js';
-import { renderSystems, renderCrew, renderInspector, renderLog, renderConsole, renderImpact, mark } from './views.js';
-import { createCoach } from './coach.js';
+import { createShip3D } from './ship3d.js';
+import { renderSystems, renderCompare, renderCrew, renderInspector, renderLog, renderConsole, renderImpact, renderFlagsmith, cliFor, CAPABILITY, mark } from './views.js';
+import { createGuide } from './guide.js';
+import { startFx } from './fx.js';
+import { paintIcons } from './icons.js';
+import { startShell, revealPanel } from './shell.js';
 
 const EXPERIMENT_MISSION = 'oxygen-crisis';
 let stateVersion = 0;
-const state = { mission: null, snap: null, console: null, sel: null, seenFailing: false, proposed: false, lastStatus: null, pending: null, poll: null, variant: 'control', diagnosedSent: false };
-const coach = createCoach();
+const state = { mission: null, snap: null, console: null, sel: null, seenFailing: false, seenHealthy: false, proposed: false, retry: false, cmpFail: null, cmpOk: null, agentTried: [], agentUsed: false, agentPlan: null, missions: [], busy: false, lastStatus: null, pending: null, poll: null, variant: 'control', diagnosedSent: false };
+const guide = createGuide({ showTab: (tab) => { revealPanel(tab); setTab(tab); } });
+
+const setTitle = (title, subtitle) => { $('#pageTitle').textContent = title; $('#missionName').textContent = subtitle; document.title = `${title} | Ship Happens`; };
+
+/* the shell shows header and rail controls that fit the current view */
+function setView(view, title, subtitle) {
+  $('#app').dataset.view = view;
+  $('#title').hidden = view !== 'home'; $('#game').hidden = view !== 'game';
+  document.body.classList.toggle('in-game', view === 'game');
+  setTitle(title, subtitle);
+  if (view === 'home') $('#btnMenu').setAttribute('aria-current', 'page'); else $('#btnMenu').removeAttribute('aria-current');
+}
 
 function player() {
   let id = store.get('sh_player');
@@ -26,23 +41,34 @@ const track = async (event) => {
 };
 
 /* ---------------- title screen ---------------- */
-const TRANSMISSION = ['VESSEL: SS PRODUCTION', 'STATUS: CRITICAL', 'LAST DEPLOYMENT: 7 MINUTES AGO', 'CAUSE: UNKNOWN', '', 'YOU ARE THE LAST ENGINEER ONLINE.'].join('\n');
+let titleShip = null;
+function showTitleShip() {
+  if (titleShip) return;
+  const box = $('#titleShip');
+  titleShip = createShip3D(box, { showcase: true });
+  if (titleShip) return titleShip.update([]);
+  box.innerHTML = '<img src="assets/brand/illustrations/orbital-hero-overlay.svg" alt=""><p class="fine">The 3D ship needs WebGL. Turn on hardware (graphics) acceleration in your browser settings, then reload.</p>';
+}
 
-function typeTransmission() {
-  const out = $('#transmission');
-  if (reducedMotion()) { out.textContent = TRANSMISSION; return; }
-  out.textContent = '';
-  let i = 0;
-  const tick = () => { if (i <= TRANSMISSION.length) { out.textContent = TRANSMISSION.slice(0, i++); setTimeout(tick, 16); } };
-  tick();
+const best = (id) => store.get('sh_best_' + id);
+const missionIcon = (m) => (m.practice ? 'cap' : m.generated ? 'spark' : m.scene === 'commerce' ? 'cart' : 'oxygen');
+const OUTCOME = { S: 'Targeted mitigation', B: 'Mitigated with collateral', F: 'Not contained' };
+function missionCard(m, label) {
+  const grade = best(m.id);
+  return `<button type="button" class="mission-card" data-id="${esc(m.id)}">
+      <span class="chipico" data-icon="${missionIcon(m)}"></span>
+      <span class="meta"><span>${esc(label)}</span><span>${m.practice ? 'Untimed' : `${Math.round(m.timeLimitSec / 60)} min`}</span>${m.causes > 1 ? '<span>Cause changes each run</span>' : ''}</span>
+      <h3>${esc(m.title)}</h3>
+      <span class="sub">${esc(m.ship)}${grade && OUTCOME[grade] ? ` <span class="best">${OUTCOME[grade]}</span>` : ''}</span></button>`;
 }
 
 async function showTitle() {
   clearInterval(state.poll);
-  $('#game').hidden = true; $('#title').hidden = false;
-  document.body.classList.remove('red-alert');
-  coach.stop();
-  typeTransmission();
+  stateVersion += 1;
+  setView('home', 'Overview', 'Feature-flag incident response on self-hosted Flagsmith');
+  guide.stop();
+  if (ship3d) { ship3d.destroy(); ship3d = null; }
+  showTitleShip();
   const box = $('#missions');
   for (;;) {
     try {
@@ -53,49 +79,84 @@ async function showTitle() {
     box.innerHTML = '<p class="dim">Booting self-hosted Flagsmith and provisioning flags…</p>';
     await new Promise((r) => setTimeout(r, 2000));
   }
-  const missions = await api('GET', '/missions');
-  const icon = (name) => `<span class="chipico"><img src="assets/brand/ui/${name}-light.svg" alt="" width="24" height="24"></span>`;
-  const missionIcon = (m) => (m.generated ? 'repair' : /oxygen|life|air/.test(m.id) ? 'life-support' : 'flag-target');
-  box.innerHTML = missions.map((m) => `<button type="button" class="mission-card" data-id="${esc(m.id)}">
-      ${icon(missionIcon(m))}
-      <span class="meta"><span>${'★'.repeat(m.difficulty)}${'☆'.repeat(Math.max(0, 3 - m.difficulty))} · ${Math.round(m.timeLimitSec / 60)} min</span>${m.generated ? '<span class="tag">Director</span>' : ''}</span>
-      <h3>${esc(m.title)}</h3><span class="dim">${esc(m.ship)}</span><span class="go">Enter control room →</span></button>`).join('')
-    + `<button type="button" class="mission-card director" id="director">${icon('preview')}<span class="meta"><span class="tag">Template-driven</span></span><h3>Chaos Director</h3><span class="dim">Generates a brand-new incident. Asks for your approval first, then proves it is solvable.</span><span class="go">Generate an incident →</span></button>`;
-  $$('.mission-card[data-id]', box).forEach((b) => (b.onclick = () => enter(b.dataset.id)));
+  state.missions = await api('GET', '/missions');
+  const campaign = state.missions.filter((m) => !m.generated);
+  const generated = state.missions.filter((m) => m.generated);
+  box.innerHTML = campaign.map((m, i) => missionCard(m, m.practice ? 'Walkthrough' : `Scenario ${i + (campaign[0].practice ? 0 : 1)}`)).join('')
+    + `<button type="button" class="mission-card director" id="director"><span class="chipico" data-icon="spark"></span><span class="meta"><span>Generator</span><span>Template-driven</span></span><h3>Chaos Director</h3><span class="sub">Provisions a new scenario in Flagsmith, after you approve it</span></button>`;
+  $('#extra').hidden = !generated.length;
+  $('#extraSummary').textContent = `Generated incidents (${generated.length})`;
+  $('#generated').innerHTML = generated.map((m) => missionCard(m, 'Generated')).join('');
+  $$('.mission-card[data-id]').forEach((b) => (b.onclick = () => showBrief(b.dataset.id)));
+  paintIcons($('#title'));
   $('#director').onclick = proposeIncident;
   const q = new URLSearchParams(location.search).get('mission');
-  if (q && missions.some((m) => m.id === q)) { history.replaceState(null, '', location.pathname); enter(q); } // deep link is consumed once
+  if (q && state.missions.some((m) => m.id === q)) { history.replaceState(null, '', location.pathname); enter(q, 'base'); } // links and scripts get the same incident every time // deep link is consumed once
+}
+
+/* the briefing comes before the clock: story and win conditions first, then the player chooses to start */
+function showBrief(id) {
+  const m = state.missions.find((x) => x.id === id); if (!m) return;
+  const many = m.scene === 'commerce' ? 'customers' : 'crew';
+  $('#brShip').textContent = m.ship;
+  $('#brTitle').textContent = m.title;
+  $('#brStory').innerHTML = m.briefing.map((line) => `<p>${esc(line)}</p>`).join('');
+  $('#brReal').innerHTML = m.realWorld ? `<dt>In your product</dt><dd>${esc(m.realWorld.equivalent)}</dd><dt>Why it matters</dt><dd>${esc(m.realWorld.impact)}</dd>` : '';
+  $('#brReal').hidden = !m.realWorld;
+  $('#brGoals').innerHTML = [
+    ['S', 'Targeted mitigation', `Everyone is healthy and no unaffected ${many} lost the feature.`],
+    ['B', 'Mitigated with collateral', `Everyone is healthy, but unaffected ${many} lost a feature they could have kept.`],
+    ['F', 'Not contained', m.practice ? 'Not possible in the walkthrough.' : 'Time runs out, or a system reaches 0% health.'],
+  ].map(([g, name, t]) => `<li><span class="grade-chip ${g}" aria-hidden="true"></span><span><b>${name}.</b> ${t}</span></li>`).join('');
+  $('#brClock').textContent = m.practice ? 'Untimed. The next-step guide walks you through each capability.' : `You have ${Math.round(m.timeLimitSec / 60)} minutes from the moment the control room opens.`;
+  $('#brGo').onclick = () => { dlg.brief.close(); enter(id); };
+  dlg.brief.showModal();
 }
 
 /* ---------------- game ---------------- */
 const SCENES = {
-  space: { systems: 'Vessel systems', crew: 'Crew', inspector: 'Crew inspector', log: "Captain's log" },
-  commerce: { systems: 'Checkout pipeline', crew: 'Customers', inspector: 'Customer inspector', log: 'Incident log' },
+  space: { systems: 'Vessel systems', crew: 'Crew', inspector: 'Crew inspector', log: 'Incident log', healthy: 'Crew healthy', integrity: 'Hull integrity' },
+  commerce: { systems: 'Checkout pipeline', crew: 'Customers', inspector: 'Customer inspector', log: 'Incident log', healthy: 'Customers healthy', integrity: 'Service health' },
 };
+const nouns = () => (state.snap?.mission.scene === 'commerce' ? { one: 'customer', many: 'customers' } : { one: 'crew member', many: 'crew' });
 function applyScene(scene) {
   const t = SCENES[scene] || SCENES.space;
   for (const el of document.querySelectorAll('[data-lbl]')) el.textContent = t[el.dataset.lbl];
 }
 
-async function enter(id) {
+async function enter(id, variant = 'random') {
+  if (state.busy) return;
+  state.busy = true;
   beep(660, 0.08);
   stateVersion += 1; clearInterval(state.poll); // drop any in-flight poll from the previous mission
-  state.mission = id; state.sel = null; state.seenFailing = false; state.proposed = false; state.diagnosedSent = false;
-  $('#title').hidden = true; $('#game').hidden = false;
-  state.variant = 'control';
-  if (id === EXPERIMENT_MISSION) {
-    try { state.variant = (await api('POST', '/experiment/assign', { player: player() })).variant; } catch { /* experiment is optional */ }
+  state.mission = id; state.sel = null; state.snap = null; state.seenFailing = false; state.seenHealthy = false; state.proposed = false; state.retry = false; state.diagnosedSent = false;
+  state.cmpFail = null; state.cmpOk = null; state.agentTried = []; state.agentUsed = false; setDetails('inspect');
+  if (titleShip) { titleShip.destroy(); titleShip = null; }
+  setView('game', 'Control room', 'Loading mission…'); $('#loading').hidden = false;
+  window.scrollTo(0, 0);
+  guide.stop(); setTab('ship');
+  for (const sel of ['#features', '#segments', '#crew', '#log', '#fsWork']) { const el = $(sel); el.innerHTML = ''; el.__html = undefined; }
+  try {
+    state.variant = 'control';
+    if (id === EXPERIMENT_MISSION) {
+      try { state.variant = (await api('POST', '/experiment/assign', { player: player() })).variant; } catch { /* experiment is optional */ }
+    }
+    state.snap = await api('POST', `/missions/${id}/start`, { player: player(), variant });
+    state.lastStatus = 'running';
+    setTitle(state.snap.mission.title, state.snap.mission.ship);
+    applyScene(state.snap.mission.scene);
+    $('#envName').textContent = id;
+    // on the experiment mission Flagsmith's variant decides how much help the guide gives; elsewhere everyone gets all of it
+    guide.start({ words: nouns(), detailed: id !== EXPERIMENT_MISSION || state.variant === 'coach' });
+    render(); await loadConsole();
+    state.poll = setInterval(refresh, 1000);
+    announce(`Mission started. ${state.snap.affected} of ${state.snap.total} ${nouns().many} affected.`);
+  } catch (e) {
+    toast(`Could not start the mission: ${e.message}`, 'error');
+    showTitle();
+  } finally {
+    state.busy = false; $('#loading').hidden = true;
   }
-  state.snap = await api('POST', `/missions/${id}/start`, { player: player() });
-  state.lastStatus = 'running';
-  $('#missionName').textContent = `${state.snap.mission.ship} · ${state.snap.mission.title}`;
-  applyScene(state.snap.mission.scene);
-  $('#envName').textContent = id;
-  $('#objective').textContent = state.snap.mission.scene === 'commerce' ? 'Find what the failing customers share, then fix it with the smallest blast radius.' : 'Find what the failing crew share, then fix it with the smallest blast radius.';
-  coach.start(id === EXPERIMENT_MISSION && state.variant === 'coach');
-  render(); await loadConsole();
-  clearInterval(state.poll); state.poll = setInterval(refresh, 1000);
-  announce(`Mission started. ${state.snap.affected} of ${state.snap.total} crew affected.`);
 }
 
 // A poll that was already in flight when an action completed can return STALE state after the action's fresh state.
@@ -114,37 +175,49 @@ function onStatus() {
   if (s.status === state.lastStatus) return;
   state.lastStatus = s.status;
   if (s.status === 'resolved' || s.status === 'failed') {
-    coach.stop(); loadConsole(); showDebrief();
+    guide.stop(); loadConsole(); showDebrief();
     if (s.status === 'resolved') track('resolved');
   }
+}
+
+/* the 3D viewport is mounted once and then only fed new status; other scenes, or no WebGL, use the flat diagrams */
+let ship3d = null, ship3dFailed = false;
+function renderVessel(s) {
+  const wants3d = (s.mission.scene || 'space') === 'space' && !ship3dFailed;
+  if (wants3d && !ship3d) { ship3d = createShip3D($('#ship')); ship3dFailed = !ship3d; }
+  if (wants3d && ship3d) { $('#vessel').dataset.layout = 'viewport'; ship3d.update(s.systems); return; }
+  if (ship3d) { ship3d.destroy(); ship3d = null; }
+  const ship = renderShip(s.systems, s.mission.scene);
+  $('#vessel').dataset.layout = ship.layout;
+  setHtml($('#ship'), ship.html);
 }
 
 function render() {
   const s = state.snap; if (!s) return;
   const t = $('#timer');
-  t.value = fmtTime(s.status === 'ready' ? s.mission.timeLimitSec : s.remaining);
-  t.className = s.status === 'running' && s.remaining < 60 ? 'bad' : '';
+  t.value = s.mission.practice ? 'Practice' : fmtTime(s.status === 'ready' ? s.mission.timeLimitSec : s.remaining);
+  t.className = !s.mission.practice && s.status === 'running' && s.remaining < 60 ? 'bad' : '';
   const a = $('#affected'); a.value = `${s.affected}/${s.total}`; a.className = s.affected ? 'bad' : 'ok';
   const st = $('#status');
-  st.value = { running: s.affected ? 'INCIDENT' : 'VERIFYING', resolved: 'RESOLVED', failed: 'LOST', ready: 'READY' }[s.status];
+  st.value = { running: s.affected ? 'Incident' : 'Verifying', resolved: 'Resolved', failed: 'Lost', ready: 'Ready' }[s.status];
   st.className = s.status === 'resolved' ? 'ok' : s.status === 'failed' ? 'bad' : s.affected ? 'warn' : 'ok';
-  const alert = s.status === 'running' && s.affected > 0;
-  if (alert && !document.body.classList.contains('red-alert')) alarm();
-  document.body.classList.toggle('red-alert', alert);
 
-  const ship = renderShip(s.systems, s.mission.scene);
-  $('#vessel').dataset.layout = ship.layout;
-  setHtml($('#ship'), ship.html);
+  renderVessel(s);
   renderSystems($('#systems'), s.systems);
   renderCrew($('#crew'), s.crew, state.sel);
-  renderInspector($('#inspector'), s.crew, state.sel);
+  renderInspector($('#inspector'), s.crew, state.sel, nouns().one);
+  renderCompare($('#compare'), s.crew, state.cmpFail, state.cmpOk);
+  $('#btnAgent').disabled = s.status !== 'running' || !s.affected;
   renderLog($('#log'), s.log);
+  renderFlagsmith($('#fsWork'), s, state.sel);
   const hint = $('#btnHint');
-  hint.textContent = `Hint ${s.hints.used}/${s.hints.total}`;
-  hint.title = `Reveals a hint. Costs ${s.hints.cost} points each.`;
+  $('#hintLabel').textContent = `Hint ${s.hints.used}/${s.hints.total}`;
+  hint.title = 'Shows the next hint';
   hint.disabled = s.status !== 'running' || s.hints.used >= s.hints.total;
-  coach.update({ crew: s.crew, sel: state.sel, seenFailing: state.seenFailing, proposed: state.proposed });
+  updateGuide();
 }
+
+const updateGuide = () => guide.update({ seenFailing: state.seenFailing, seenHealthy: state.seenHealthy, proposed: state.proposed, retry: state.retry });
 
 async function loadConsole() {
   state.console = await api('GET', `/missions/${state.mission}/console`);
@@ -156,10 +229,12 @@ $('#crew').addEventListener('click', (e) => {
   const card = e.target.closest('.crew-card'); if (!card) return;
   state.sel = card.dataset.id;
   const c = state.snap.crew.find((x) => x.id === state.sel);
+  if (c) { if (c.failing) state.cmpFail = c.id; else state.cmpOk = c.id; }
+  setDetails('inspect');
   if (c && c.failing) {
     state.seenFailing = true;
     if (!state.diagnosedSent) { state.diagnosedSent = true; track('diagnosed'); }
-  }
+  } else if (c && state.seenFailing) state.seenHealthy = true;
   beep(880, 0.04); render();
   if (matchMedia('(max-width: 1080px)').matches) setTab('inspect');
 });
@@ -174,23 +249,24 @@ $('#features').addEventListener('click', (e) => {
   propose({ type: 'segment_override', feature, segment, enabled: b.dataset.en === 'true' });
 });
 
-const dlg = { approve: $('#dlgApprove'), debrief: $('#dlgDebrief'), post: $('#dlgPost'), help: $('#dlgHelp') };
+const dlg = { agent: $('#dlgAgent'), brief: $('#dlgBrief'), approve: $('#dlgApprove'), debrief: $('#dlgDebrief'), post: $('#dlgPost'), help: $('#dlgHelp') };
 
-async function propose(action) {
+async function propose(action, fromAgent = null) {
   if (state.snap.status !== 'running') return toast('The mission is not running.', 'error');
   const verb = { set_flag: `${action.enabled ? 'Enable' : 'Disable'} ${action.feature} for EVERYONE`, segment_override: `Override ${action.feature} = ${action.enabled ? 'ON' : 'OFF'} for segment "${action.segment}"`, remove_override: `Remove override on ${action.feature} for "${action.segment}"` }[action.type];
   $('#apTitle').textContent = verb;
   $('#apDiff').textContent = `feature : ${action.feature}\n${action.enabled === undefined ? 'change  : remove segment override' : `enabled : ${action.enabled}`}\n${action.segment ? `segment : ${action.segment}` : 'scope   : all identities in this environment'}`;
   $('#apImpact').innerHTML = '<p class="dim">Asking the server for a proposal…</p>';
-  $('#apNote').textContent = 'Applies to the training environment via the Flagsmith Admin API. Recorded in the captain\'s log.';
+  $('#apNote').textContent = 'Best result: everyone failing is rescued and collateral is 0. This is applied through the Flagsmith Admin API and recorded in the log.';
   $('#apYes').textContent = 'Approve & apply'; $('#apYes').disabled = true;
   state.pending = null;
-  dlg.approve.showModal(); alarm();
+  $('#apFlagsmith').innerHTML = `<span>Flagsmith ${esc(CAPABILITY[action.type].toLowerCase())}. The same change from the CLI:</span><code>${esc(cliFor(action))}</code>`;
+  dlg.approve.showModal();
   try {
     // the server issues a single-use approval bound to exactly this action; approving redeems it
     const p = await api('POST', `/missions/${state.mission}/proposals`, action);
-    state.pending = { kind: 'action', proposalId: p.proposalId };
-    state.proposed = action.type === 'segment_override';
+    state.pending = { kind: 'action', proposalId: p.proposalId, agent: fromAgent };
+    state.proposed = action.type === 'segment_override'; state.retry = false; updateGuide();
     $('#apImpact').innerHTML = p.preview ? renderImpact(p.preview) + '<p class="fine">Estimated from the segment rule. Flagsmith decides the real outcome once applied.</p>' : '';
     $('#apYes').disabled = false;
   } catch (e) { $('#apImpact').innerHTML = `<p class="fine" role="alert">${esc(e.message)}</p>`; }
@@ -200,6 +276,7 @@ async function proposeIncident() {
   try {
     const p = await api('POST', '/director/propose', {});
     state.pending = { kind: 'plan', planId: p.planId };
+    $('#apFlagsmith').innerHTML = '';
     $('#apTitle').textContent = `Chaos Director: ${p.summary.title}`;
     $('#apDiff').textContent = `${p.summary.briefing[0]}\n\nexpected affected: ${p.summary.expectedAffected}/${p.summary.population}\non approval it will:\n - ${p.willDo.join('\n - ')}`;
     $('#apImpact').innerHTML = '';
@@ -209,8 +286,9 @@ async function proposeIncident() {
   } catch (e) { toast(e.message, 'error'); }
 }
 
-$('#apNo').onclick = () => { state.pending = null; dlg.approve.close(); };
-dlg.approve.addEventListener('cancel', () => { state.pending = null; });
+const abort = () => { state.pending = null; state.proposed = false; if (state.snap) updateGuide(); };
+$('#apNo').onclick = () => { abort(); dlg.approve.close(); };
+dlg.approve.addEventListener('cancel', abort);
 $('#apYes').onclick = async () => {
   const pending = state.pending; state.pending = null;
   if (!pending) return dlg.approve.close();
@@ -224,24 +302,88 @@ $('#apYes').onclick = async () => {
     const r = await api('POST', `/missions/${state.mission}/actions`, { proposalId: pending.proposalId, approver: 'engineer' });
     stateVersion++; state.snap = r.state; beep(r.affectedAfter < r.affectedBefore ? 784 : 180, 0.2, 'triangle', 0.05);
     dlg.approve.close(); render(); await loadConsole(); onStatus();
+    if (pending.agent) state.agentUsed = true;
+    if (state.snap.status === 'running' && state.snap.affected > 0) {
+      state.proposed = false; state.retry = true; updateGuide();
+      if (pending.agent) { // the agent verifies its own change: it did not work, so offer the rollback and move on
+        const a = pending.agent.proposal;
+        state.agentTried.push(a.feature);
+        toast('The agent checked Flagsmith: some are still failing. Review the rollback, then ask again.', 'error');
+        propose({ type: 'remove_override', feature: a.feature, segment: a.segment });
+      }
+    }
   } catch (e) { dlg.approve.close(); toast(e.message, 'error'); } finally { btn.disabled = false; }
+};
+
+/* ---------------- the incident agent: investigate, propose, wait for the human, verify ---------------- */
+async function askAgent() {
+  if (!state.snap || state.snap.status !== 'running') return;
+  state.agentPlan = null;
+  $('#agTitle').textContent = 'Investigating…'; $('#agSteps').innerHTML = ''; $('#agResult').innerHTML = ''; $('#agReview').hidden = true;
+  dlg.agent.showModal();
+  try {
+    const plan = await api('POST', `/missions/${state.mission}/agent`, { exclude: state.agentTried });
+    for (const step of plan.steps) {
+      if (!dlg.agent.open) return;
+      $('#agSteps').insertAdjacentHTML('beforeend', `<li><b>${esc(step.capability)}</b><p>${esc(step.finding)}</p><code>${esc(step.call)}</code></li>`);
+      if (!reducedMotion()) await new Promise((r) => setTimeout(r, 550));
+    }
+    if (!plan.proposal) { $('#agTitle').textContent = 'No safe change to propose'; $('#agResult').innerHTML = `<p>${esc(plan.reason)}</p>`; return; }
+    state.agentPlan = plan;
+    $('#agTitle').textContent = 'Proposed mitigation';
+    $('#agResult').innerHTML = `<div class="agent-proposal"><span class="tag confidence ${esc(plan.confidence)}">${esc(plan.confidence)} confidence</span><p>${esc(plan.reason)}</p><code class="block-code">${esc(cliFor(plan.proposal))}</code></div>`;
+    $('#agReview').hidden = false; $('#agReview').focus();
+  } catch (e) { $('#agTitle').textContent = 'The agent could not finish'; $('#agResult').innerHTML = `<p role="alert">${esc(e.message)}</p>`; }
+}
+$('#btnAgent').onclick = askAgent;
+$('#agClose').onclick = () => dlg.agent.close();
+$('#agReview').onclick = () => {
+  const plan = state.agentPlan; if (!plan) return;
+  dlg.agent.close();
+  propose(plan.proposal, plan);
 };
 
 /* ---------------- debrief, postmortem ---------------- */
 function showDebrief() {
   const s = state.snap, r = s.result; if (!r) return;
-  $('#dbGrade').textContent = r.grade; $('#dbGrade').className = 'grade ' + r.grade;
-  $('#dbTitle').textContent = s.status === 'resolved' ? (r.grade === 'S' ? 'Ship saved — surgically' : 'Ship saved — with collateral') : 'Ship lost';
+  const changes = s.log.filter((l) => l.kind === 'change' && l.action);
+  $('#dbGrade').textContent = OUTCOME[r.grade]; $('#dbGrade').className = 'outcome ' + r.grade;
+  $('#dbTitle').textContent = s.mission.title;
   $('#dbText').textContent = r.text;
+  const cause = (r.cause || []).map((c) => `<p><code>${esc(c.feature)}</code> broke for every identity with <code>${esc(c.rule)}</code>. ${esc(c.effect)}</p>`).join('');
+  const used = changes.length
+    ? `<ol class="used">${changes.map((l) => `<li><b>${esc(CAPABILITY[l.action.type])}</b> <span class="dim">affected ${l.affectedBefore} to ${l.affectedAfter}</span><code>${esc(cliFor(l.action))}</code></li>`).join('')}</ol>`
+    : '<p>No change was made.</p>';
+  const rollback = changes.filter((l) => l.action.type === 'segment_override').map((l) => cliFor({ ...l.action, type: 'remove_override' }));
+  $('#dbLesson').innerHTML = `<h3>Root cause</h3>${cause}
+    <h3>What Flagsmith did</h3>${used}
+    ${r.grade !== 'S' && r.solution ? `<h3>The targeted mitigation</h3><code class="block-code">${esc(cliFor({ type: 'segment_override', ...r.solution }))}</code>` : ''}
+    ${rollback.length ? `<h3>Rollback</h3>${rollback.map((c) => `<code class="block-code">${esc(c)}</code>`).join('')}` : ''}
+    ${s.takeaway ? `<h3>In your own product</h3><p>${esc(s.takeaway)}</p>` : ''}`;
   $('#dbStats').innerHTML = s.status === 'resolved'
-    ? [['Score', r.score], ['Time', fmtTime(r.elapsedSec)], ['Changes', r.actions], ['Hints', r.hints], ['Collateral', r.collateral]].map(([k, v]) => `<div class="stat"><label>${k}</label><output>${v}</output></div>`).join('')
+    ? [['Time to mitigate', fmtTime(r.elapsedSec)], ['Changes', r.actions], ['Unaffected users who lost the feature', r.collateral], ['Hints', r.hints]].map(([k, v]) => `<div class="stat"><label>${k}</label><output>${v}</output></div>`).join('')
     : `<div class="stat"><label>Still affected</label><output>${r.affected}</output></div>`;
-  $('#dbVerify').innerHTML = r.verifiedByFlagsmith ? `${mark('verified', 'lg')}Verified by re-evaluating every identity against live Flagsmith.` : `${mark('warning', 'lg')}Look at what the failing crew have in common.`;
+  $('#dbVerify').innerHTML = r.verifiedByFlagsmith ? `${mark('verified', 'lg')}Verified by re-evaluating every identity against Flagsmith.` : `${mark('warning', 'lg')}Compare the traits the affected identities share.`;
+  if (state.agentUsed) $('#dbLesson').insertAdjacentHTML('afterbegin', '<p class="agent-note">The incident agent proposed the change. You approved it.</p>');
+  else if (s.status === 'resolved' && best(state.mission) !== 'S') store.set('sh_best_' + state.mission, r.grade);
+  $('#dbNext').textContent = s.status === 'failed' ? 'All scenarios' : nextMission() ? 'Next scenario' : 'All scenarios';
   dlg.debrief.showModal(); jingle(s.status === 'resolved');
-  announce(`${s.status === 'resolved' ? 'Ship saved' : 'Ship lost'}. Grade ${r.grade}.`);
+  announce(`${OUTCOME[r.grade]}.`);
 }
+
+function nextMission() {
+  const campaign = state.missions.filter((m) => !m.generated);
+  const at = campaign.findIndex((m) => m.id === state.mission);
+  return at >= 0 ? campaign[at + 1] : undefined;
+}
+$('#dbNext').onclick = async () => {
+  const next = state.snap.status === 'resolved' ? nextMission() : undefined;
+  dlg.debrief.close();
+  await showTitle();
+  if (next) showBrief(next.id);
+};
 $('#dbClose').onclick = () => dlg.debrief.close();
-$('#dbAgain').onclick = async () => { dlg.debrief.close(); await api('POST', `/missions/${state.mission}/reset`, {}); enter(state.mission); };
+$('#dbAgain').onclick = async () => { dlg.debrief.close(); await api('POST', `/missions/${state.mission}/reset`, {}); enter(state.mission); }; // a new run picks a different cause
 $('#dbRec').onclick = async () => {
   try {
     const rec = await api('GET', `/missions/${state.mission}/recorder`);
@@ -257,17 +399,57 @@ $('#dbPost').onclick = async () => {
 $('#pmClose').onclick = () => dlg.post.close();
 $('#pmCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#pmBody').textContent); toast('Copied.'); } catch { toast('Copy failed.', 'error'); } };
 
+/* ---------------- details panel: Inspect, Flagsmith, Log ---------------- */
+function setDetails(view) {
+  for (const b of $$('.segmented [data-view]')) {
+    const on = b.dataset.view === view;
+    b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+    $('#view-' + b.dataset.view).hidden = !on;
+  }
+}
+$('.segmented').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setDetails(b.dataset.view); });
+$('.segmented').addEventListener('keydown', (e) => {
+  const tabs = $$('.segmented [data-view]'); const i = tabs.indexOf(document.activeElement);
+  if (i < 0 || !['ArrowRight', 'ArrowLeft'].includes(e.key)) return;
+  const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+  setDetails(next.dataset.view); next.focus();
+});
+
 /* ---------------- top bar, tabs, shortcuts ---------------- */
-$('#btnReset').onclick = async () => { await api('POST', `/missions/${state.mission}/reset`, {}); enter(state.mission); };
+let resetArmed = 0;
+function disarmReset() { clearTimeout(resetArmed); resetArmed = 0; const b = $('#btnReset'); b.classList.remove('danger'); b.setAttribute('aria-label', 'Reset mission'); }
+$('#btnReset').onclick = async () => {
+  if (!resetArmed) {
+    const b = $('#btnReset'); b.classList.add('danger'); b.setAttribute('aria-label', 'Press again to reset the mission');
+    toast('Press Reset again to restart. Your progress in this run will be lost.');
+    resetArmed = setTimeout(disarmReset, 3000);
+    return;
+  }
+  disarmReset();
+  await api('POST', `/missions/${state.mission}/reset`, {}); enter(state.mission, 'same'); // restart the same incident
+};
 $('#btnMenu').onclick = showTitle;
 $('#btnHelp').onclick = () => dlg.help.showModal();
 $('#helpClose').onclick = () => dlg.help.close();
 $('#btnHint').onclick = async () => {
   try { const h = await api('POST', `/missions/${state.mission}/hint`, {}); if (h.hint) toast('Hint: ' + h.hint); await refresh(); } catch (e) { toast(e.message, 'error'); }
 };
-function syncSound() { const b = $('#btnSound'); b.textContent = isMuted() ? 'Sound off' : 'Sound on'; b.setAttribute('aria-pressed', String(!isMuted())); }
+function syncSound() {
+  const on = !isMuted();
+  $('#soundLabel').textContent = on ? 'Sound on' : 'Sound off';
+  $('#soundIcon').dataset.icon = on ? 'soundOn' : 'soundOff';
+  $('#btnSound').title = on ? 'Sound on (M)' : 'Sound off (M)';
+  paintIcons($('#btnSound'));
+}
 $('#btnSound').onclick = () => { setMuted(!isMuted()); syncSound(); beep(500, 0.06); };
 syncSound();
+function syncGuide() { $('#guideLabel').textContent = guide.visible ? 'Guide on' : 'Guide off'; $('#btnGuide').setAttribute('aria-pressed', String(guide.visible)); }
+$('#btnGuide').onclick = () => { guide.toggle(); syncGuide(); };
+$('#guide').addEventListener('click', () => queueMicrotask(syncGuide)); // "Hide guide" lives inside the guide itself
+syncGuide();
+const startPractice = () => { const first = state.missions[0]; if (first) showBrief(first.id); else toast('Still starting up. Try again in a moment.'); };
+$('#btnStart').onclick = startPractice; $('#btnStartHero').onclick = startPractice;
+$('#brBack').onclick = () => dlg.brief.close();
 
 function setTab(tab) {
   $('#game').dataset.tab = tab;
@@ -284,11 +466,15 @@ $$('.tabbar button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
 
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
+  if (e.key === 'm' || e.key === 'M') return $('#btnSound').click();
+  if (e.key === '?') return dlg.help.showModal();
   if ($('#game').hidden) return;
+  if ((e.key === 'a' || e.key === 'A') && !$('#btnAgent').disabled) return askAgent();
   if (e.key === 'h' || e.key === 'H') { if (!$('#btnHint').disabled) $('#btnHint').click(); }
-  else if (e.key === 'm' || e.key === 'M') $('#btnSound').click();
-  else if (e.key === '?') dlg.help.showModal();
 });
 
+paintIcons();
+startShell();
+startFx();
 startStars($('#stars'));
 showTitle();
