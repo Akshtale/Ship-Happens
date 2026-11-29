@@ -44,7 +44,7 @@ diagnose with identity evaluation, target with segments, mitigate with an overri
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Akshtale/Ship-Happens?quickstart=1)
 
-This starts the real stack (Postgres, Flagsmith and the app) in a **private codespace in your own GitHub account**, using that account's Codespaces allowance. The first start takes a few minutes; then open port **3000** from the *Ports* tab (port 8000 is the Flagsmith dashboard, with the demo sign-in listed under [Quick start](#quick-start)). Leave the ports private. No AI model runs there, so the agent uses its rules. The setup was tested locally with the proxy's requests simulated, not yet inside a real codespace.
+This starts the real stack (Postgres, Flagsmith and the app) in a **private codespace in your own GitHub account**, using that account's Codespaces allowance. The first start takes a few minutes; then open port **3000** from the *Ports* tab (port 8000 is the Flagsmith dashboard, with the demo sign-in listed under [Quick start](#quick-start)). Leave the ports private. No AI model runs there, so the agent uses its rules. Tested in a real 2-core codespace: the stack started, and the app and dashboard answered through GitHub's port proxy.
 
 There is deliberately no shared public server: the app has no sign-in, so every visitor would be changing the same flags.
 
