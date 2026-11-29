@@ -151,6 +151,10 @@ And a reusable agent skill takes a coding agent from diagnosis,
 through human approval, to verified recovery.
 
 39
-00:02:11,350 --> 00:02:13,133
+00:02:11,350 --> 00:02:13,863
+All crew stable. Nice work, engineer.
+
+40
+00:02:14,313 --> 00:02:16,096
 Next shift in seven minutes.
 

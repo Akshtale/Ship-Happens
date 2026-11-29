@@ -17,7 +17,11 @@ diagnose with identity evaluation, target with segments, mitigate with an overri
 ![npm dependencies: 0](https://img.shields.io/badge/npm_dependencies-0-0f766e)
 [![License: MIT](https://img.shields.io/badge/license-MIT-334155)](LICENSE)
 
-[▶ Demo video, 2:15, narrated](docs/demo/ship-happens-demo.mp4) · [Try it live](#try-it-live) · [Quick start](#quick-start) · [Use it on your own project](#use-it-on-your-own-project) · [How it uses Flagsmith](#how-it-uses-flagsmith) · [Hackathon tracks](#the-four-tracks) · [About](#about-the-author)
+[▶ Demo video, 2:20, narrated](docs/demo/ship-happens-demo.mp4) · [Try it live](#try-it-live) · [Quick start](#quick-start) · [Use it on your own project](#use-it-on-your-own-project) · [How it uses Flagsmith](#how-it-uses-flagsmith) · [Hackathon tracks](#the-four-tracks) · [About](#about-the-author)
+
+<a href="docs/demo/ship-happens-demo.mp4"><img src="docs/media/demo-poster.jpg" alt="Watch the 2 minute 20 second narrated demo of Ship Happens" width="100%"></a>
+
+<sub><b>Click to watch the narrated demo</b> (2:20, captions included) · <a href="docs/demo/SCRIPT.md">how it was made</a></sub>
 
 <img src="docs/media/playthrough.gif" alt="A recorded run of The Oxygen Crisis: the overview with a 3D spaceship, the incident brief, comparing a failing and a healthy identity, approving a segment override, and the incident report" width="100%">
 
@@ -180,7 +184,9 @@ The app looks for local servers only at fixed addresses on your machine, and the
 
 Start with the **walkthrough** (untimed, with a next-step guide). The **Flight Manual** (side bar, or `?`) is the in-app help: a floating book with a front and back cover. **Grab a page and pull it across**: it curls like paper and falls back if you let go early. It has blueprint plates with live 3D models, diagrams of how Flagsmith decides a flag and how the agent is kept safe, tickable checklists and non-normal procedures.
 
-<img src="docs/media/flight-manual.jpg" alt="The in-app Flight Manual open to chapter 2: a live 3D ship in a blueprint plate and a map of the control room, with chapter tabs on the edge of the book" width="100%">
+<img src="docs/media/flight-manual.gif" alt="The Flight Manual in use: the front cover is pulled open, pages curl as they are dragged across, and a tab jumps to the diagram of how Flagsmith decides a flag" width="100%">
+
+<sub>Recorded in the app: pages are pulled across with the mouse.</sub>
 
 1. **Diagnose:** open someone failing and someone healthy. The differing traits are highlighted.
 2. **Target:** find the segment whose rule matches only the failing users.
@@ -201,7 +207,7 @@ Interface: a one-screen dashboard on desktop (tabs on a phone), collapsible rail
 
 ## Shippy, the helper bot
 
-<img src="docs/media/shippy.jpg" alt="Shippy, a small animated bot, answering questions during an incident" width="100%">
+<img src="docs/media/shippy.gif" align="right" width="340" alt="Shippy answering what to do next and who is failing, refusing to give the answer away, then getting dizzy after being poked too often">
 
 Press **Shippy** in the header. **It works with no AI model:**
 
@@ -215,6 +221,8 @@ Press **Shippy** in the header. **It works with no AI model:**
 **With a model chosen**, the model rewords the matching notes. It is not called for screen answers, refusals or questions no note covers. A model can still word things wrongly (in testing, one swapped "segment" for "flag"), so each answer says where it came from and a reworded one has **Show the exact note**.
 
 Brain: [`public/js/shippy-brain.js`](public/js/shippy-brain.js). Face: [Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar) (MIT).
+
+<br clear="right">
 
 ## The four tracks
 

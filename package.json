@@ -1,14 +1,24 @@
 {
   "name": "ship-happens",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Feature-flag incident response on Flagsmith: practise on self-hosted scenarios, or triage your own project from the command line.",
   "license": "MIT",
+  "author": "Akash Tiwari (https://github.com/Akshtale)",
+  "homepage": "https://github.com/Akshtale/Ship-Happens#readme",
+  "bugs": "https://github.com/Akshtale/Ship-Happens/issues",
+  "keywords": [
+    "flagsmith",
+    "feature-flags",
+    "incident-response",
+    "ai-agents",
+    "self-hosted"
+  ],
+  "private": true,
   "scripts": {
     "start": "node server/index.js",
     "triage": "node connect/triage.js",
     "test": "node --test --test-concurrency=1 test/unit.test.js test/connect.unit.test.js test/shippy.test.js test/models.test.js test/e2e.test.js test/connect.e2e.test.js"
   },
-  "private": true,
   "repository": {
     "type": "git",
     "url": "https://github.com/Akshtale/Ship-Happens.git"

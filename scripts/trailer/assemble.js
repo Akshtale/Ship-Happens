@@ -77,7 +77,7 @@ fs.writeFileSync(path.join(DOCS, 'SCRIPT.md'), `# Demo video
 - **Voices:** synthetic, generated on this machine with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0).
 - **Sound and music:** synthesized from scratch by [sound.py](../../scripts/trailer/sound.py). No samples or stock audio.
 - **Picture:** filmed from the running app, the self-hosted Flagsmith dashboard and the command-line tool by [capture.js](../../scripts/trailer/capture.js). Flag states, counts and command output come from the filmed run.
-- **Edited on top:** labels, cards and highlight rings. The recorder bypasses the page's Content Security Policy to draw them, so the video is not evidence about the policy. The 3D models also appear alone on a dark stage, the two-fix comparison is an animation of two outcomes measured live in Flagsmith, and the agent skill scene replays an excerpt of a [recorded run](../agent-run/run-2026-11-29.md).
+- **Edited on top:** labels, cards and highlight rings. The recorder bypasses the page's Content Security Policy to draw them, so the video is not evidence about the policy. The 3D models also appear alone on a dark stage, the two-fix comparison and the finale are animations of outcomes measured live in Flagsmith, and the agent skill scene replays an excerpt of a [recorded run](../agent-run/run-2026-11-29.md).
 - **Cut:** time spent waiting for the model, with the real waiting time shown on screen.
 - **Simulated:** the crew, the shop's customers, and the 240 experiment players.
 

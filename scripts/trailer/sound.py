@@ -149,7 +149,13 @@ CUES = [
     ("agent", 0.0, lambda: ping(760), 0.4), ("agent", 6.0, lambda: ping(1180), 0.4),
     ("cli", 0.0, latch, 0.3), ("experiment", 0.0, lambda: ping(990), 0.35),
     ("skill", 0.2, latch, 0.28), ("skill", 1.4, latch, 0.28), ("skill", 2.6, latch, 0.28), ("skill", 3.8, latch, 0.45),
-    ("end", 0.15, lambda: chord([110.0, 164.81, 277.18, 440.0], 3.4, 0.3, 0.03), 1.0), ("end", 0.15, lambda: ping(1760), 0.5),
+    # the finale: a chime for each of the twelve crew, climbing, then the logo lands
+    ("end", 0.0, sweep, 1.0),
+    *[("end", 0.55 + i * 0.2, (lambda f: lambda: ping(f))(f), 0.5) for i, f in enumerate([523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319, 1397, 1568])],
+    ("end", 1.9, lambda: sweep(1.5), 1.4),
+    ("end", 3.4, impact, 1.0), ("end", 3.4, resolve, 1.0),
+    ("end", 3.5, lambda: chord([110.0, 220.0, 277.18, 329.63, 554.37, 659.25], 5.4, 0.3, 0.04), 1.0),
+    ("end", 4.1, lambda: ping(1760), 0.5), ("end", 4.35, lambda: ping(2093), 0.35),
 ]
 
 

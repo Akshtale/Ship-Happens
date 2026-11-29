@@ -19,6 +19,6 @@
     { "id": "cli", "min": 10.0, "lines": [["ENGINEER", "It's useful beyond the game. Our command line tool triages a report from your own Flagsmith project, read-only until you explicitly confirm."]] },
     { "id": "experiment", "min": 9.0, "lines": [["ENGINEER", "We also ran a Flagsmith A B experiment. The traffic was simulated. The assignment, events and results are real."]] },
     { "id": "skill", "min": 8.0, "lines": [["ENGINEER", "And a reusable agent skill takes a coding agent from diagnosis, through human approval, to verified recovery."]] },
-    { "id": "end", "min": 4.0, "lines": [["COMPUTER", "Next shift in seven minutes."]] }
+    { "id": "end", "min": 9.0, "lines": [["CONTROL", "All crew stable. Nice work, engineer."], ["COMPUTER", "Next shift in seven minutes."]] }
   ]
 }
