@@ -1,120 +1,234 @@
-// The Flight Manual: the app's help, laid out like a real aircraft operating handbook. Each chapter is a two-page
-// spread (one column on a phone). All content is fixed text written here, so it is safe to set as HTML.
-import { $ } from './util.js';
+// The Flight Manual: the app's help as a ship's operating handbook you can leaf through. Two pages to a spread, a hard
+// cover that swings open, and pages that turn in 3D (one column without the turning on a phone or with reduced motion).
+// All content is fixed text written here, so it is safe to set as HTML.
+import { $, reducedMotion } from './util.js';
+import { icon } from './icons.js';
+import { createShip3D } from './ship3d.js';
+import * as art from './manual-art.js';
 
-const note = (kind, text) => `<aside class="mn-note ${kind}"><b>${kind}</b><p>${text}</p></aside>`;
-const checklist = (title, items) => `<div class="mn-check" role="group" aria-label="${title}"><h4>${title}</h4>${items
-  .map(([challenge, response], i) => `<label><input type="checkbox" id="mn-${title.replace(/\W+/g, '-')}-${i}"><span>${challenge}</span><i></i><em>${response}</em></label>`)
-  .join('')}<button type="button" class="mn-clear">Reset checklist</button></div>`;
-const table = (head, rows) => `<table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows
+const note = (kind, text) => `<aside class="mn-note ${kind}"><span class="mn-sign" aria-hidden="true">${kind === 'Note' ? 'i' : '!'}</span><div><b>${kind}</b><p>${text}</p></div></aside>`;
+const checklist = (title, items) => `<div class="mn-check" role="group" aria-label="${title}"><h4>${title}<button type="button" class="mn-clear">Reset</button></h4>${items
+  .map(([challenge, response]) => `<label><input type="checkbox"><span>${challenge}</span><i></i><em>${response}</em></label>`).join('')}</div>`;
+const table = (head, rows, cls = '') => `<table class="${cls}"><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows
   .map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-const steps = (...items) => `<ol class="mn-steps">${items.map((s) => `<li>${s}</li>`).join('')}</ol>`;
-const when = (symptom, ...actions) => `<section class="mn-qrh"><h4>${symptom}</h4>${steps(...actions)}</section>`;
-
-// A line drawing of the vessel with its systems numbered as on the live hull view.
-const SCHEMATIC = `<svg class="mn-ship" viewBox="0 0 400 190" role="img" aria-label="Side view of the vessel with four numbered system stations">
-  <g class="mn-hull">
-    <path d="M376 100 L322 84 L262 78 L236 78 L226 68 L150 68 L140 80 L112 80 L104 66 L58 66 L48 80 L48 118 L58 130 L104 130 L112 116 L140 116 L150 126 L226 126 L236 118 L262 118 L322 114 Z"/>
-    <ellipse cx="196" cy="97" rx="17" ry="66"/><ellipse cx="196" cy="97" rx="9" ry="56"/>
-    <path d="M76 66 L50 26 L34 26 L40 66"/><path d="M76 130 L60 154 L46 154 L50 130"/>
-    <path d="M112 98 H140 M118 84 V112 M126 84 V112 M134 84 V112"/>
-    <path d="M118 126 L96 168 H152 L160 126 Z M106 150 H156 M112 138 H158 M126 128 L112 168 M144 128 L134 168"/>
-    <path d="M48 86 H26 M48 98 H20 M48 112 H26"/><path d="M292 80 V50 M286 50 H298 M322 90 H350"/>
-  </g>
-  <g class="mn-pins">${[[318, 99], [72, 60], [196, 31], [128, 150]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="11"/><text x="${x}" y="${y}">${i + 1}</text>`).join('')}</g>
-</svg>`;
+const procedure = (symptom, kind, ...actions) => `<section class="mn-qrh ${kind}"><h4>${symptom}</h4><ol>${actions.map((a) => `<li>${a}</li>`).join('')}</ol></section>`;
+const head = (code, title, glyph) => `<header class="mn-head"><span class="mn-num">${code}</span><h3>${title}</h3><span class="mn-glyph">${icon(glyph)}</span></header>`;
+const lamp = (cls, text) => `<span class="mn-lamp ${cls}"></span>${text}`;
 
 export const CHAPTERS = [
   {
-    code: 'GEN', tab: 'Cover', title: 'Flight Manual',
-    left: `<div class="mn-cover"><p class="mn-kicker">Flight operations manual</p><h3>SHIP HAPPENS</h3><p class="mn-sub">Feature-flag incident response</p>${SCHEMATIC}<dl><dt>Applies to</dt><dd>Self-hosted Flagsmith 2.295.2</dd><dt>Revision</dt><dd>29 November 2026</dd></dl></div>`,
-    right: `<h3>Contents</h3><ol class="mn-toc"><li data-goto="1"><span>1</span>Before you fly</li><li data-goto="2"><span>2</span>The vessel and its control room</li><li data-goto="3"><span>3</span>Normal procedure: incident triage</li><li data-goto="4"><span>4</span>Flagsmith systems</li><li data-goto="5"><span>5</span>Non-normal procedures</li><li data-goto="6"><span>6</span>The incident agent</li><li data-goto="7"><span>7</span>Your own vessel</li><li data-goto="8"><span>8</span>Appendix: controls and terms</li></ol>${note('Note', 'Turn pages with the arrow keys, the buttons below, or the tabs. Opening this manual does not stop the incident clock.')}`,
+    code: 'GEN', tab: 'Contents', title: 'Flight Manual', hue: 'a',
+    left: `<div class="mn-title"><p class="mn-kicker">Flight operations manual</p><h3>SHIP HAPPENS</h3><p class="mn-sub">Feature-flag incident response</p><div class="mn-sheet">${art.blueprint()}</div><dl><dt>Applies to</dt><dd>Self-hosted Flagsmith 2.295.2</dd><dt>Revision</dt><dd>29 November 2026</dd></dl></div>`,
+    right: `${head('0', 'Contents', 'manual')}<ol class="mn-toc">${[
+      [1, 'inspect', 'Before you fly', 'What is real, and how to read notices'], [2, 'overview', 'The vessel', '3D model and control room'], [3, 'shield', 'Triage checklist', 'The normal procedure'], [4, 'flag', 'Flagsmith systems', 'How a flag is decided'],
+      [5, 'pulse', 'Non-normal procedures', 'When it goes wrong'], [6, 'spark', 'The incident agent', 'What it can and cannot prove'], [7, 'code', 'Your own vessel', 'Use it on your project'], [8, 'help', 'Appendix', 'Controls and terms'],
+    ].map(([n, i, name, text]) => `<li data-goto="${n}"><span class="mn-ico">${icon(i)}</span><span><b>${name}</b><small>${text}</small></span><i></i><em>${n}-1</em></li>`).join('')}</ol><p class="mn-hint">Turn pages with the arrow keys, a page corner, a swipe or the tabs. The incident clock keeps running.</p>`,
   },
   {
-    code: '1', tab: 'Intro', title: 'Before you fly',
-    left: `<h3>1.1 Purpose</h3><p>A release works for most users and fails for one group. This manual covers finding <b>what that group shares</b>, switching the feature off <b>only for them</b>, and proving what changed.</p><h3>1.2 What is real</h3>${table(['Real', 'Simulated'], [['Flags, segments, identities and overrides in your Flagsmith', 'The incidents and the people in them'], ['Every evaluation that closes an incident', 'System health draining over time'], ['The experiment and its results', 'The experiment’s traffic']])}`,
-    right: `<h3>1.3 How to read the notices</h3>${note('Warning', 'The action can harm users or cannot be taken back easily. Read it before acting.')}${note('Caution', 'The action has a side effect you may not expect.')}${note('Note', 'Information that helps you do the job.')}<h3>1.4 The rule above all others</h3>${note('Warning', 'Never roll a feature back for everyone when a segment override would protect the same users. A global rollback takes a working feature from people who had no problem.')}`,
+    code: '1', tab: 'Intro', title: 'Before you fly', hue: 'b',
+    left: `${head('1', 'Before you fly', 'inspect')}<p class="mn-lead">A release works for most users and fails for one group. Find <b>what that group shares</b>, switch the feature off <b>only for them</b>, and prove what changed.</p>${art.triageFlow()}<h4>What is real here</h4><div class="mn-two"><section class="real"><h5>${icon('shield')}Real</h5><ul><li>Flags, segments, identities and overrides in your Flagsmith</li><li>Every evaluation that closes an incident</li><li>The experiment and its computed results</li></ul></section><section class="sim"><h5>${icon('flask')}Simulated</h5><ul><li>The incidents and the people in them</li><li>System health draining over time</li><li>The experiment’s traffic</li></ul></section></div>`,
+    right: `<h4>How to read the notices</h4>${note('Warning', 'The action can harm users or is hard to take back. Read it before acting.')}${note('Caution', 'The action has a side effect you may not expect.')}${note('Note', 'Information that helps you do the job.')}<h4>The rule above all others</h4>${note('Warning', 'Do not roll a feature back for everyone when a segment override would protect the same users.')}${art.blastRadius()}`,
   },
   {
-    code: '2', tab: 'Vessel', title: 'The vessel and its control room',
-    left: `<h3>2.1 Systems</h3>${SCHEMATIC}<p>Each scenario has four systems, shown with numbered pins on the 3D view and on the cards below it. In the store scenario the four systems are the stations of a checkout pipeline.</p>${table(['Status', 'Meaning'], [['Nominal', 'Nobody’s error touches this system'], ['Degraded', 'Someone is failing on it'], ['Critical', 'Failing, and health is below 40%'], ['Recovering', 'No new errors; health is coming back']])}`,
-    right: `<h3>2.2 Control room</h3>${table(['Station', 'Use it to'], [['Header', 'Read time left, affected count and status; ask the agent'], ['Next-step guide', 'See what to do now'], ['Console (left)', 'Read flags, release notes and segment rules; make a change'], ['Centre', 'Watch the systems; select a person'], ['Inspect (right)', 'See their traits and what Flagsmith gave them, and compare two people'], ['Flagsmith tab', 'See the real API calls behind each change'], ['Log', 'See every change and who approved it']])}${note('Note', 'Drag the 3D view to rotate it. Double-click to reset it.')}`,
+    code: '2', tab: 'Vessel', title: 'The vessel and its control room', hue: 'c',
+    left: `${head('2', 'The vessel', 'overview')}<div class="mn-plate"><div class="mn-model" data-model="space">${art.blueprint(false)}</div><div class="mn-switch" role="group" aria-label="Model"><button type="button" data-scene="space" aria-pressed="true">Vessel</button><button type="button" data-scene="commerce" aria-pressed="false">Checkout pipeline</button></div><p><b>Plate 2-A.</b> Live model. Drag to rotate; double-click to reset.</p></div><h4>System lamps</h4>${table(['Lamp', 'Meaning'], [[lamp('ok', 'Nominal'), 'No one’s error touches this system'], [lamp('warn', 'Degraded'), 'Someone is failing on it'], [lamp('bad', 'Critical'), 'Failing, with health below 40%'], [lamp('info', 'Recovering'), 'No new errors; health returning']], 'tight')}`,
+    right: `<h4>Control room</h4>${art.controlRoom()}${art.cards([['flag', 'Console', 'Flags, release notes, segment rules, changes'], ['inspect', 'Inspect', 'Traits, what Flagsmith returned, comparison'], ['code', 'Flagsmith tab', 'The real API calls behind each change'], ['log', 'Log', 'Every change and who approved it']], 'grid')}`,
   },
   {
-    code: '3', tab: 'Checklist', title: 'Normal procedure: incident triage',
-    left: `<h3>3.1 Diagnose and target</h3>${checklist('Diagnose', [['Failing person', 'Selected'], ['Healthy person', 'Selected'], ['Traits that differ', 'Noted'], ['Release notes of live flags', 'Read']])}${checklist('Target', [['Segment rule', 'Matches every failing person'], ['Same rule', 'Matches no healthy person'], ['Suspect flag', 'On for every failing person']])}`,
-    right: `<h3>3.2 Mitigate and verify</h3>${checklist('Mitigate', [['Change', 'Segment override, off'], ['Estimated blast radius', 'Reviewed'], ['Rollback command', 'Known'], ['Approval', 'Given by a person']])}${checklist('Verify', [['Affected count', 'Zero'], ['Healthy people', 'Kept the feature'], ['Incident report', 'Read'], ['Release itself', 'Still to be repaired']])}${note('Caution', 'The blast radius before approval is an estimate from the segment rule. Flagsmith decides the real result, which is why you verify.')}`,
+    code: '3', tab: 'Checklist', title: 'Normal procedure: incident triage', hue: 'a',
+    left: `${head('3', 'Triage checklist', 'shield')}${art.triageFlow()}${checklist('Diagnose', [['Failing person', 'Selected'], ['Healthy person', 'Selected'], ['Traits that differ', 'Noted'], ['Release notes of live flags', 'Read']])}${checklist('Target', [['Segment rule', 'Fits every failing'], ['Same rule', 'Fits no healthy'], ['Suspect flag', 'On for all failing']])}`,
+    right: `${checklist('Mitigate', [['Change', 'Segment override, off'], ['Estimated blast radius', 'Reviewed'], ['Rollback command', 'Known'], ['Approval', 'By a person']])}${checklist('Verify', [['Affected count', 'Zero'], ['Healthy people', 'Kept the feature'], ['Incident report', 'Read'], ['Release itself', 'Still to repair']])}${note('Caution', 'The blast radius before approval is an estimate from the segment rule. Flagsmith decides the real result, which is why you verify.')}`,
   },
   {
-    code: '4', tab: 'Flagsmith', title: 'Flagsmith systems',
-    left: `<h3>4.1 How a flag is decided</h3><p>The app sends an identity and its <b>traits</b>. Flagsmith answers each flag with a state, a value and a <b>reason</b>.</p>${table(['Reason', 'Meaning'], [['STATIC', 'The environment default decided. Normal when a release is on for everyone'], ['DEFAULT', 'Also the environment default, as reported once an override exists'], ['TARGETING_MATCH; segment=…', 'That segment’s override decided']])}<h3>4.2 Segments and overrides</h3><p>A <b>segment</b> is a rule over traits, such as <code>suit_firmware &lt; 3</code>. A <b>segment override</b> changes one flag for whoever matches, with no redeploy.</p>`,
-    right: `<h3>4.3 Feature Health</h3><p>When an incident is resolved, the faulty flag is marked <b>unhealthy</b> in Flagsmith with the reason: the fix protects users, but the release is still broken. Open the flag’s <b>Health</b> tab in Flagsmith to read it. A new run clears it.</p><h3>4.4 Experiments</h3><p>A multivariate flag splits players between two guides, and Flagsmith computes the result. See <b>Experiment</b> in the side bar.</p>${note('Note', 'The experiment’s players are simulated, with success rates set in a script. It shows that the measurement works, not how people behave.')}<h3>4.5 One environment per scenario</h3><p>Each scenario has its own Flagsmith environment, so one incident’s changes do not reach another.</p>`,
+    code: '4', tab: 'Flagsmith', title: 'Flagsmith systems', hue: 'b',
+    left: `${head('4', 'How a flag is decided', 'flag')}${art.decision()}<h4>Reading the reason</h4>${table(['Reason', 'It means'], [['<code>STATIC</code>', 'The environment default decided. Normal when a release is on for everyone'], ['<code>DEFAULT</code>', 'Also the default, as reported once an override exists'], ['<code>TARGETING_<wbr>MATCH; <wbr>segment=…</code>', 'That segment’s override decided']], 'tight')}`,
+    right: `<h4>Capabilities used in an incident</h4>${art.cards([['inspect', 'Identity evaluation', 'Traits go in; each flag comes back with a reason'], ['segments', 'Segments', 'A rule over traits, such as suit_firmware < 3'], ['shield', 'Segment override', 'One flag changes for those who match, with no redeploy'], ['pulse', 'Feature Health', 'After the fix the faulty flag is marked unhealthy, with the reason. See the flag’s Health tab'], ['flask', 'Experiments', 'A multivariate flag splits players; Flagsmith computes the result'], ['server', 'Environments', 'One per scenario, so incidents stay apart']])}${note('Note', 'The experiment’s players are simulated with success rates set in a script. It proves the measurement works, not how people behave.')}`,
   },
   {
-    code: '5', tab: 'Non-normal', title: 'Non-normal procedures',
-    left: `${when('Errors continue after your change', 'Open someone still failing. Compare their traits with someone healthy.', 'In the console, <b>Remove</b> your override.', 'Pick the next segment or flag, and verify again.')}${when('You overrode the wrong flag or segment', 'Open that flag in the console.', 'Press <b>Remove</b> beside the override, then approve.')}${when('No segment fits the failing group', 'Do not force one. Compare more people.', 'If the causes differ, treat one error at a time.')}`,
-    right: `${when('Nothing else works and people are being harmed', 'Open <b>Other changes</b> on the suspect flag.', 'Read who would lose the feature.', 'Only then switch it off for everyone.')}${note('Warning', 'A global rollback ends the incident and is graded “Mitigated with collateral”.')}${when('You are stuck', 'Press <b>Hint</b> (H).', 'Or ask the agent (A), and check its evidence.')}${when('The 3D view shows a flat diagram', 'Turn on graphics (hardware) acceleration in your browser, then reload. Everything else works without it.')}`,
+    code: '5', tab: 'Non-normal', title: 'Non-normal procedures', hue: 'warn',
+    left: `${head('5', 'Non-normal procedures', 'pulse')}<p class="mn-lead">Find the symptom, then follow its steps in order.</p>${procedure('Errors continue after your change', 'amber', 'Open someone still failing. Compare with someone healthy.', 'In the console, <b>Remove</b> your override.', 'Pick the next segment or flag, then verify again.')}${procedure('Wrong flag or segment overridden', 'amber', 'Open that flag in the console.', 'Press <b>Remove</b> beside the override, then approve.')}${procedure('No segment fits the failing group', 'blue', 'Do not force one. Compare more people.', 'If causes differ, treat one error at a time.')}`,
+    right: `${procedure('People are being harmed and nothing else works', 'red', 'Open <b>Other changes</b> on the suspect flag.', 'Read who would lose the feature.', 'Only then switch it off for everyone.')}${note('Warning', 'A global rollback ends the incident and is graded “Mitigated with collateral”.')}${procedure('You are stuck', 'blue', 'Press <b>Hint</b> (key H).', 'Or ask the agent (key A) and check its evidence.')}${procedure('3D view shows a flat drawing', 'blue', 'Turn on graphics (hardware) acceleration in the browser.', 'Reload. Everything else works without it.')}`,
   },
   {
-    code: '6', tab: 'Agent', title: 'The incident agent',
-    left: `<h3>6.1 What it does</h3>${steps('Reads every identity’s evaluation and error', 'Reads segment rules and release notes', 'Proposes one segment override, or says it has none', 'Waits for you to review and approve', 'If errors continue, asks to roll back and tries the next suspect')}<p>With a model configured (any OpenAI-compatible server, such as Ollama), the model investigates using read-only tools. Without one, or if it fails, fixed rules do. The window says which one answered.</p>`,
-    right: `<h3>6.2 What code guarantees</h3><p>Before you see a model’s proposal, code checks that the segment matches <b>every</b> affected identity and <b>no</b> healthy one in the scenario, and that the flag is on for all affected. The agent has no tool that changes anything.</p><h3>6.3 What nothing guarantees</h3>${note('Warning', 'No check proves that the chosen flag causes the errors. Both the model and the rules have picked wrong flags in our tests. Read the evidence before you approve.')}${note('Note', 'A local model can take a couple of minutes the first time it loads.')}`,
+    code: '6', tab: 'Agent', title: 'The incident agent', hue: 'c',
+    left: `${head('6', 'The incident agent', 'spark')}${art.agentLoop()}<p>With a model configured (any OpenAI-compatible server, such as Ollama) the model investigates. Without one, or if it fails, fixed rules do. The window says which answered.</p>`,
+    right: `<h4>What code guarantees</h4><p>The proposed segment matches <b>every</b> affected identity and <b>no</b> healthy one in the scenario, and the flag is on for all affected.</p><h4>What nothing guarantees</h4>${note('Warning', 'No check proves the chosen flag causes the errors. Read the evidence before you approve.')}<h4>Measured on eight incidents outside the scenarios</h4>${art.scoreStrip('qwen3.5:4b', 7, 8)}${art.scoreStrip('Fixed rules', 6, 8)}<p class="mn-fine">These cases are small, written by us, and not unseen: failures on them led to changes. Both got some wrong.</p>${note('Note', 'A local model can take a couple of minutes the first time it loads.')}`,
   },
   {
-    code: '7', tab: 'Your ship', title: 'Your own vessel',
-    left: `<h3>7.1 Prepare your project</h3>${steps('Put each risky change behind its own flag', 'Write what the release needs in the flag’s description', 'Send Flagsmith the traits releases depend on: version, region, plan, schema', 'Create segments for the groups that tend to break')}<h3>7.2 Export the incident</h3><p>A CSV with <code>id</code>, <code>status</code> (failing or healthy), <code>error</code>, then one column per trait. The repository has a SQL export and recorders for Node.js and Python.</p>`,
-    right: `<h3>7.3 Run it</h3><pre>node --env-file=triage.env \\\n  connect/triage.js check\n\nnode --env-file=triage.env \\\n  connect/triage.js run incident.csv</pre><p>It reads only. To apply, add <code>--apply</code> and type the environment name. It saves an undo record.</p>${note('Caution', 'Only your own logs can show that the errors stopped. The tool shows what Flagsmith now serves.')}${note('Note', 'Tested with self-hosted Flagsmith 2.295.2, not with hosted Flagsmith.')}<p><a class="btn small" href="https://github.com/Akshtale/Ship-Happens/tree/main/connect#readme" target="_blank" rel="noopener noreferrer">Full guide</a></p>`,
+    code: '7', tab: 'Your ship', title: 'Your own vessel', hue: 'a',
+    left: `${head('7', 'Your own vessel', 'code')}${art.ownPipeline()}<h4>Prepare your project</h4>${art.cards([['flag', 'One flag per risky change', 'It is what can be switched off'], ['log', 'Write what each release needs', 'In the flag description; it links errors to releases'], ['users', 'Send the traits that matter', 'Version, region, plan, schema'], ['segments', 'Create segments', 'For the groups that tend to break']], 'grid')}`,
+    right: `<h4>Export the incident</h4><p>A CSV with <code>id</code>, <code>status</code>, <code>error</code>, then one column per trait. The repository has a SQL export and recorders for Node.js and Python.</p><pre class="mn-term"><span class="dim"># read-only</span>\n$ node --env-file=triage.env \\\n    connect/triage.js check\n$ node --env-file=triage.env \\\n    connect/triage.js run incident.csv\n\n<span class="dim"># asks you to type the environment name</span>\n$ … run incident.csv --apply</pre>${note('Caution', 'Only your own logs can show the errors stopped. The tool shows what Flagsmith now serves.')}${note('Note', 'Tested with self-hosted Flagsmith 2.295.2, not with hosted Flagsmith.')}<p><a class="mn-link" href="https://github.com/Akshtale/Ship-Happens/tree/main/connect#readme" target="_blank" rel="noopener noreferrer">${icon('code')}Open the full guide</a></p>`,
   },
   {
-    code: '8', tab: 'Appendix', title: 'Controls and terms',
-    left: `<h3>8.1 Keyboard</h3><dl class="keys"><dt><kbd>A</kbd></dt><dd>Ask the incident agent</dd><dt><kbd>H</kbd></dt><dd>Show a hint</dd><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Show or hide the side panels</dd><dt><kbd>M</kbd></dt><dd>Sound on or off</dd><dt><kbd>?</kbd></dt><dd>Open this manual</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Turn pages here; rotate the 3D view when it has focus</dd><dt><kbd>Esc</kbd></dt><dd>Close</dd></dl><p><b>Reset</b> needs two presses and replays the same cause. <b>Run again, new cause</b> picks another where a scenario has several.</p>`,
-    right: `<h3>8.2 Terms</h3>${table(['Term', 'Meaning'], [['Identity', 'One user, tenant, device or service Flagsmith evaluates'], ['Trait', 'A fact about an identity, such as app version'], ['Blast radius', 'Everyone a change reaches'], ['Collateral', 'Unaffected people who lose a working feature'], ['Targeted mitigation', 'Everyone healthy, no collateral'], ['Mitigated with collateral', 'Everyone healthy, but some lost a feature they could have kept'], ['Not contained', 'Time ran out or a system reached 0%']])}<p class="mn-end">End of manual</p>`,
+    code: '8', tab: 'Appendix', title: 'Controls and terms', hue: 'b',
+    left: `${head('8', 'Controls', 'help')}<ul class="mn-keys">${[['A', 'Ask the incident agent'], ['H', 'Show a hint'], ['[ ]', 'Show or hide side panels'], ['M', 'Sound on or off'], ['?', 'Open this manual'], ['← →', 'Turn pages; rotate a 3D view when it has focus'], ['Esc', 'Close']].map(([k, t]) => `<li><span>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</span>${t}</li>`).join('')}</ul>${note('Note', '<b>Reset</b> needs two presses and replays the same cause. <b>Run again, new cause</b> picks another where a scenario has several.')}`,
+    right: `<h4>Terms</h4>${table(['Term', 'Meaning'], [['Identity', 'One user, tenant, device or service Flagsmith evaluates'], ['Trait', 'A fact about it, such as app version'], ['Blast radius', 'Everyone a change reaches'], ['Collateral', 'Unaffected people who lose a working feature']], 'tight')}<h4>Outcomes</h4>${table(['Outcome', 'When'], [[lamp('ok', 'Targeted mitigation'), 'All healthy, no collateral'], [lamp('warn', 'Mitigated with collateral'), 'All healthy, some lost a feature they could have kept'], [lamp('bad', 'Not contained'), 'Time ran out or a system reached 0%']], 'tight')}<p class="mn-end">End of manual</p>`,
   },
 ];
 
-let at = 0;
-function show(index, direction = 0) {
-  const dialog = $('#dlgHelp');
-  at = Math.max(0, Math.min(CHAPTERS.length - 1, index));
-  // every chapter is built once and then only hidden, so ticked checklists survive page turns
-  for (const spread of dialog.querySelectorAll('.mn-spread')) spread.hidden = Number(spread.dataset.chapter) !== at;
-  const current = dialog.querySelector(`.mn-spread[data-chapter="${at}"]`);
-  current.classList.remove('turn-next', 'turn-back');
-  if (direction) { void current.offsetWidth; current.classList.add(direction > 0 ? 'turn-next' : 'turn-back'); }
-  $('#mnPages').scrollTop = 0;
-  for (const page of current.querySelectorAll('.mn-page')) page.scrollTop = 0;
-  for (const tab of dialog.querySelectorAll('.mn-tabs button')) {
+/* ---------------- the two covers ---------------- */
+const FRONT = -1, BACK = CHAPTERS.length;
+const FRONT_COVER = `<div class="mn-hardcover front" data-goto="0" role="button" tabindex="0" aria-label="Open the manual"><div class="mn-emblem"><img src="assets/brand/logo/ship-happens-symbol-light.svg" alt="" width="196" height="132"></div><p>Flight operations manual</p><strong>SHIP HAPPENS</strong><span>Feature-flag incident response</span><em>Rev. 29 November 2026</em><u>Open the manual</u></div>`;
+const BACK_COVER = `<div class="mn-hardcover back" data-goto="${CHAPTERS.length - 1}" role="button" tabindex="0" aria-label="Open the manual at the last page"><p>Quick reference</p><ol>${[['inspect', 'Diagnose', 'Compare a failing and a healthy identity'], ['segments', 'Target', 'A rule that fits only the failing'], ['shield', 'Mitigate', 'Override for that segment, after approval'], ['pulse', 'Verify', 'Ask Flagsmith again; keep the rollback']]
+  .map(([i, name, text]) => `<li>${icon(i)}<b>${name}</b><small>${text}</small></li>`).join('')}</ol><strong>Break it here, not in production.</strong><span>github.com/Akshtale/Ship-Happens</span><div class="mn-bars" aria-hidden="true">${'<i></i>'.repeat(34)}</div><u>Turn back</u></div>`;
+
+const FLIP_MS = 880;
+let at = FRONT, running = null, model = null, modelScene = 'space';
+
+const dialog = () => $('#dlgHelp');
+const spread = (i) => dialog().querySelector(`.mn-spread[data-chapter="${i}"]`);
+const canFlip = () => !reducedMotion() && matchMedia('(min-width: 861px)').matches && typeof Element.prototype.animate === 'function';
+
+/* ---------------- the live 3D plate ---------------- */
+function dropModel() { if (model) { model.destroy(); model = null; } }
+function mountModel() {
+  dropModel();
+  const plate = spread(at)?.querySelector('.mn-model');
+  if (!plate || !dialog().open) return;
+  plate.innerHTML = art.blueprint(false); // what stays if WebGL is unavailable
+  const holder = document.createElement('div');
+  holder.className = 'mn-live';
+  plate.append(holder);
+  model = createShip3D(holder, { showcase: true, scene: modelScene });
+  if (model) { plate.classList.add('on'); model.update([]); } else holder.remove();
+}
+
+/* ---------------- turning pages ---------------- */
+/** A still copy of a page, for the faces of a turning leaf. */
+function still(page) {
+  const copy = page.cloneNode(true);
+  for (const el of copy.querySelectorAll('[id]')) el.removeAttribute('id');
+  const live = copy.querySelector('.mn-model');
+  if (live) { live.classList.remove('on'); live.innerHTML = art.blueprint(false); }
+  copy.inert = true;
+  copy.setAttribute('aria-hidden', 'true');
+  return copy;
+}
+const layer = (cls, ...children) => { const el = document.createElement('div'); el.className = cls; el.append(...children); return el; };
+const face = (side, page) => { const shade = layer('mn-shade'); return layer(`mn-face ${side}`, page, shade); };
+
+/**
+ * One leaf lifts from one side of the spine and lands on the other. Its front is the page you were reading, its back
+ * the page that will lie there; underneath, the old page stays until the leaf covers it.
+ */
+function turn(direction, from, to, done) {
+  const book = $('#mnPages');
+  const forward = direction > 0;
+  const oldPage = (side) => spread(from).querySelector(`.mn-page.${side}`);
+  const newPage = (side) => spread(to).querySelector(`.mn-page.${side}`);
+  const under = layer(`mn-under ${forward ? 'left' : 'right'}`, still(oldPage(forward ? 'left' : 'right')));
+  const leaf = layer(`mn-leaf ${forward ? 'right' : 'left'}`, face('front', still(oldPage(forward ? 'right' : 'left'))), face('back', still(newPage(forward ? 'left' : 'right'))));
+  const covered = newPage(forward ? 'left' : 'right');
+  if (oldPage(forward ? 'left' : 'right').classList.contains('mn-void')) covered.classList.add('mn-hold');
+  book.append(under, leaf);
+  const cover = from === FRONT || from === BACK || to === FRONT || to === BACK;
+  const options = { duration: cover ? 1100 : FLIP_MS, easing: 'cubic-bezier(.42,.02,.22,1)', fill: 'both' };
+  const end = forward ? -180 : 180;
+  const animation = leaf.animate([
+    { transform: 'rotateY(0deg) translateZ(0)' },
+    { transform: `rotateY(${end / 2}deg) translateZ(28px) skewY(${forward ? -1.6 : 1.6}deg)`, offset: 0.5 },
+    { transform: `rotateY(${end}deg) translateZ(0)` },
+  ], options);
+  const [frontShade, backShade] = leaf.querySelectorAll('.mn-shade');
+  frontShade.animate([{ opacity: 0 }, { opacity: 0.55, offset: 0.5 }, { opacity: 0.6 }], options);
+  backShade.animate([{ opacity: 0.6 }, { opacity: 0.45, offset: 0.5 }, { opacity: 0 }], options);
+  const finish = () => { under.remove(); leaf.remove(); covered.classList.remove('mn-hold'); running = null; done(); };
+  animation.onfinish = finish;
+  running = { stop() { animation.onfinish = null; animation.cancel(); finish(); } };
+}
+
+function mark() {
+  for (const tab of dialog().querySelectorAll('.mn-tabs button')) {
     const on = Number(tab.dataset.goto) === at;
     tab.setAttribute('aria-current', on ? 'page' : 'false');
     if (on) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  $('#helpTitle').textContent = CHAPTERS[at].title;
-  $('#mnFolio').textContent = `${at + 1} of ${CHAPTERS.length}`;
-  $('#mnPrev').disabled = at === 0;
-  $('#mnNext').disabled = at === CHAPTERS.length - 1;
+  $('#helpTitle').textContent = at === FRONT ? 'Front cover' : at === BACK ? 'Back cover' : CHAPTERS[at].title;
+  $('#mnFolio').textContent = at === FRONT ? 'Front cover' : at === BACK ? 'Back cover' : `${at + 1} of ${CHAPTERS.length}`;
+  $('#mnPrev').disabled = at === FRONT;
+  $('#mnNext').disabled = at === BACK;
+  $('#mnNext').textContent = at === FRONT ? 'Open the manual' : at === CHAPTERS.length - 1 ? 'Close the book' : 'Next page';
+  $('#mnPrev').textContent = at === 0 ? 'Front cover' : 'Previous page';
+  const book = $('#mnPages');
+  book.dataset.read = String(at); // the page stacks at the edges thicken and thin as you go
+  // a closed book sits in the middle of the table
+  book.classList.toggle('shut-front', at === FRONT);
+  book.classList.toggle('shut-back', at === BACK);
+  $('#mnProgress').value = at + 2;
+}
+
+/** Turning a page can hide or disable whatever had focus; without focus inside the book the arrow keys go dead. */
+function keepFocus() {
+  const active = document.activeElement;
+  if (!dialog().contains(active) || active.disabled || active.closest('[hidden]')) dialog().focus({ preventScroll: true });
+}
+
+function show(index, animate = true) {
+  if (running) running.stop();
+  const to = Math.max(FRONT, Math.min(BACK, index));
+  const from = at;
+  const direction = Math.sign(to - from);
+  at = to;
+  dropModel();
+  // every spread is built once and then only hidden, so ticked checklists survive page turns
+  for (const s of dialog().querySelectorAll('#mnPages > .mn-spread')) { s.hidden = Number(s.dataset.chapter) !== to; s.classList.remove('slide-next', 'slide-back'); }
+  $('#mnPages').scrollTop = 0;
+  for (const page of spread(to).querySelectorAll('.mn-page')) page.scrollTop = 0;
+  mark();
+  keepFocus();
+  if (animate && direction && canFlip()) return turn(direction, from, to, mountModel);
+  if (animate && direction) spread(to).classList.add(direction > 0 ? 'slide-next' : 'slide-back');
+  mountModel();
 }
 
 export function startManual() {
-  const dialog = $('#dlgHelp');
-  $('#mnPages').innerHTML = CHAPTERS.map((c, i) => `<div class="mn-spread" data-chapter="${i}" hidden>${['left', 'right'].map((side, n) =>
-    `<article class="mn-page ${side}">${c[side]}<footer><span>SHIP HAPPENS FLIGHT MANUAL</span><b>${c.code}-${n + 1}</b></footer></article>`).join('')}</div>`).join('');
-  dialog.querySelector('.mn-tabs').innerHTML = CHAPTERS.map((c, i) => `<button type="button" data-goto="${i}"><b>${c.code}</b><span>${c.tab}</span></button>`).join('');
-  for (const item of dialog.querySelectorAll('.mn-toc li')) { item.tabIndex = 0; item.setAttribute('role', 'button'); }
-  dialog.addEventListener('click', (e) => {
+  const root = dialog();
+  const pages = CHAPTERS.map((c, i) => `<div class="mn-spread hue-${c.hue}" data-chapter="${i}" hidden>${['left', 'right'].map((side, n) =>
+    `<article class="mn-page ${side}"><div class="mn-body">${c[side]}</div><footer><span>SHIP HAPPENS FLIGHT MANUAL</span><b>${c.code}-${n + 1}</b></footer><button type="button" class="mn-corner" data-turn="${n ? 1 : -1}" tabindex="-1" aria-hidden="true"></button></article>`).join('')}</div>`).join('');
+  const nothing = (side) => `<article class="mn-page ${side} mn-void" aria-hidden="true"></article>`;
+  const cover = (side, art_) => `<article class="mn-page ${side} mn-cover-page">${art_}</article>`;
+  $('#mnPages').innerHTML = `<div class="mn-spread" data-chapter="${FRONT}" hidden>${nothing('left')}${cover('right', FRONT_COVER)}</div>${pages}<div class="mn-spread" data-chapter="${BACK}" hidden>${cover('left', BACK_COVER)}${nothing('right')}</div>`;
+  const tab = (i, code, name, hue) => `<button type="button" data-goto="${i}" class="hue-${hue}"><b>${code}</b><span>${name}</span></button>`;
+  root.querySelector('.mn-tabs').innerHTML = tab(FRONT, '▮', 'Front', 'a') + CHAPTERS.map((c, i) => tab(i, c.code, c.tab, c.hue)).join('') + tab(BACK, '▮', 'Back', 'a');
+  root.insertAdjacentHTML('beforeend', art.DEFS);
+  for (const item of root.querySelectorAll('.mn-toc li')) { item.tabIndex = 0; item.setAttribute('role', 'button'); }
+
+  root.addEventListener('click', (e) => {
     const target = e.target.closest('[data-goto]');
-    if (target) return show(Number(target.dataset.goto), Number(target.dataset.goto) > at ? 1 : -1);
+    if (target) return show(Number(target.dataset.goto));
+    const corner = e.target.closest('.mn-corner');
+    if (corner) return show(at + Number(corner.dataset.turn));
     const clear = e.target.closest('.mn-clear');
-    if (clear) for (const box of clear.parentElement.querySelectorAll('input')) box.checked = false;
+    if (clear) for (const input of clear.closest('.mn-check').querySelectorAll('input')) input.checked = false;
+    const scene = e.target.closest('[data-scene]');
+    if (scene) {
+      modelScene = scene.dataset.scene;
+      for (const b of scene.parentElement.children) b.setAttribute('aria-pressed', String(b === scene));
+      mountModel();
+    }
   });
-  dialog.addEventListener('keydown', (e) => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.mn-toc li')) { e.preventDefault(); return show(Number(e.target.dataset.goto), 1); }
-    if (e.key === 'ArrowRight' && at < CHAPTERS.length - 1) { e.preventDefault(); show(at + 1, 1); }
-    if (e.key === 'ArrowLeft' && at > 0) { e.preventDefault(); show(at - 1, -1); }
+  root.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.mn-toc li, .mn-hardcover')) { e.preventDefault(); return show(Number(e.target.dataset.goto)); }
+    if (e.target.tagName === 'CANVAS') return; // the arrows rotate the model
+    if (e.key === 'ArrowRight' && at < BACK) { e.preventDefault(); show(at + 1); }
+    if (e.key === 'ArrowLeft' && at > FRONT) { e.preventDefault(); show(at - 1); }
   });
-  $('#mnPrev').onclick = () => show(at - 1, -1);
-  $('#mnNext').onclick = () => show(at + 1, 1);
-  show(0);
+  let swipe = null;
+  root.addEventListener('pointerdown', (e) => { swipe = e.target.closest('canvas, button, a, label') ? null : { x: e.clientX, y: e.clientY }; });
+  root.addEventListener('pointerup', (e) => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6 && !window.getSelection()?.toString()) show(at + (dx < 0 ? 1 : -1));
+  });
+  root.addEventListener('close', () => { if (running) running.stop(); dropModel(); });
+  $('#mnPrev').onclick = () => show(at - 1);
+  $('#mnNext').onclick = () => show(at + 1);
+  $('#mnProgress').max = CHAPTERS.length + 2;
 }
 
-/** Open the manual where the reader left it. */
-export function openManual() { $('#dlgHelp').showModal(); show(at); }
+/** Open the manual where the reader left it; the first time that is the closed book, front cover up. */
+export function openManual() {
+  dialog().showModal();
+  show(at, false);
+}

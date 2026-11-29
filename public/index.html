@@ -289,12 +289,12 @@
   </div>
 </dialog>
 
-<dialog id="dlgHelp" aria-labelledby="helpTitle">
+<dialog id="dlgHelp" tabindex="-1" aria-labelledby="helpTitle">
   <div class="mn-book">
     <div class="mn-top"><span class="mn-label">Flight manual</span><h2 id="helpTitle">Flight Manual</h2><button id="helpClose" type="button">Close</button></div>
     <nav class="mn-tabs" aria-label="Manual chapters"></nav>
     <div id="mnPages" class="mn-pages"></div>
-    <div class="mn-foot"><button id="mnPrev" type="button">Previous page</button><output id="mnFolio" aria-live="polite"></output><button id="mnNext" type="button">Next page</button></div>
+    <div class="mn-foot"><button id="mnPrev" type="button">Previous page</button><output id="mnFolio" aria-live="polite"></output><progress id="mnProgress" aria-hidden="true" max="11" value="1"></progress><button id="mnNext" type="button">Next page</button></div>
   </div>
 </dialog>
 

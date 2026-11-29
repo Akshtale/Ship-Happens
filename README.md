@@ -140,7 +140,7 @@ The first start downloads the images and migrates Flagsmith; wait a minute or tw
 |---|---|
 | App | <http://localhost:3000> |
 | Flagsmith dashboard | <http://localhost:8000>: `captain@ship.happens` / `Str0ng-Passw0rd!` (demo only; override via `.env`, see [`.env.example`](.env.example)) |
-| Tests (needs the stack running, Node 22+) | `npm test`: 67 tests, including live Flagsmith tests of the app and of the tool on a separate project |
+| Tests (needs the stack running, Node 22+) | `npm test`: 68 tests, including live Flagsmith tests of the app and of the tool on a separate project |
 | Experiment data from simulated players | `node scripts/simulate-players.js 240`, then <http://localhost:3000/experiment.html> |
 
 Everything is bound to `127.0.0.1`. See [`SECURITY.md`](SECURITY.md).
@@ -162,9 +162,9 @@ LM Studio, vLLM and hosted APIs use the same two settings, plus `AGENT_API_KEY` 
 
 ## Using it
 
-Start with the **walkthrough** (untimed, with a next-step guide). The **Flight Manual** (side bar, or `?`) is the in-app help, laid out as a ship's operating handbook: checklists, non-normal procedures and warnings.
+Start with the **walkthrough** (untimed, with a next-step guide). The **Flight Manual** (side bar, or `?`) is the in-app help, bound as a book: a front and back cover, pages that turn in 3D, blueprint plates with live 3D models, diagrams of how Flagsmith decides a flag and how the agent is kept safe, tickable checklists and non-normal procedures.
 
-<img src="docs/media/flight-manual.jpg" alt="The in-app Flight Manual: a two-page handbook spread with a drawing of the vessel and a table of contents, with chapter tabs on the edge">
+<img src="docs/media/flight-manual.jpg" alt="The in-app Flight Manual open to chapter 2: a live 3D ship in a blueprint plate and a map of the control room, with chapter tabs on the edge of the book" width="100%">
 
 1. **Diagnose:** open someone failing and someone healthy. The differing traits are highlighted.
 2. **Target:** find the segment whose rule matches only the failing users.

@@ -19,7 +19,10 @@ const segmentRules = (...inner) => [{ type: 'ALL', rules: inner, conditions: [] 
 
 let token, org, project, environment, client, env;
 const admin = async (method, url, body) => {
-  const res = await fetch(`${FLAGSMITH}/api/v1${url}`, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Token ${token}` }) }, body: body && JSON.stringify(body) });
+  let res;
+  for (let attempt = 0; ; attempt++) { // reads and deletes are repeated if Flagsmith resets the connection
+    try { res = await fetch(`${FLAGSMITH}/api/v1${url}`, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Token ${token}` }) }, body: body && JSON.stringify(body) }); break; } catch (e) { if (method === 'POST' || attempt >= 3) throw e; }
+  }
   const text = await res.text();
   if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${text.slice(0, 300)}`);
   return text ? JSON.parse(text) : null;
