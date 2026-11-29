@@ -2,18 +2,13 @@
 // The Flagsmith incident agent: investigates a live incident and proposes the smallest mitigation. It never applies
 // anything: its proposal goes through the same single-use human approval as a manual change.
 //
-// It is deterministic (no LLM). diagnose() is a pure function of what a responder can actually observe: which
+// Two investigators share the same facts: a language model (llm-agent.js) when one is configured, and the rules
+// below otherwise, or when the model fails. diagnose() is a pure function of what a responder can actually observe: which
 // identities report errors and what the errors say, plus the flags, release notes, segment rules and evaluations
 // read from Flagsmith. It is never given the mission's failure rules or solution.
 const { HttpError } = require('./validate');
-
-const MATCH = {
-  EQUAL: (a, b) => String(a) === String(b), NOT_EQUAL: (a, b) => String(a) !== String(b),
-  LESS_THAN: (a, b) => Number(a) < Number(b), LESS_THAN_INCLUSIVE: (a, b) => Number(a) <= Number(b),
-  GREATER_THAN: (a, b) => Number(a) > Number(b), GREATER_THAN_INCLUSIVE: (a, b) => Number(a) >= Number(b),
-};
-const matches = (segment, traits) => segment.conditions.length > 0
-  && segment.conditions.every((c) => MATCH[c.operator] && traits[c.property] !== undefined && MATCH[c.operator](traits[c.property], c.value));
+const { matches } = require('./segment-match');
+const llm = require('./llm-agent');
 
 const STOP = new Set('the and for with that this from are was not has have its all new now today week released release needs need only can cannot into than then them they their our per each too off out use used using feature flag version'.split(' '));
 /** Crude stems (first five letters) so "ranking"/"ranker" and "navigation"/"navigate" meet. */
@@ -76,18 +71,50 @@ function diagnose({ identities, flags, segments, exclude = [] }) {
   };
 }
 
-/** Gather the observable facts from the live mission and Flagsmith, then diagnose. */
-async function investigate(engine, missionId, exclude = []) {
-  if (engine.runs[missionId].status !== 'running') throw new HttpError(409, 'The agent works on a running incident. Start it first.');
+/** The observable facts: the live mission plus what Flagsmith returns. No failure rules, no solution. */
+async function gather(engine, missionId) {
   const [state, consoleData] = await Promise.all([engine.state(missionId), engine.console(missionId)]);
   const { projectId, segmentIds } = engine.use(missionId);
   const listed = (await engine.fs.admin('GET', `/projects/${projectId}/segments/?page_size=200`)).results;
   const mine = new Set(Object.values(segmentIds));
   const segments = listed.filter((s) => mine.has(s.id)).map((s) => ({ name: s.name, conditions: (s.rules[0] && s.rules[0].rules[0] && s.rules[0].rules[0].conditions) || [] }));
   const identities = state.crew.map((c) => ({ id: c.id, traits: c.traits, flags: c.flags, failing: c.failing, symptom: c.failures.map((f) => f.effect).join(' ') }));
-  const result = diagnose({ identities, flags: consoleData.features, segments, exclude });
-  engine.runs[missionId].log.push({ t: Date.now(), kind: 'agent', text: result.proposal ? `Incident agent proposes: ${result.proposal.feature} off for segment "${result.proposal.segment}" (${result.confidence} confidence). Awaiting human approval.` : `Incident agent: ${result.reason}` });
+  return { identities, flags: consoleData.features, segments };
+}
+
+const pending = new Map(); // one investigation per scenario at a time: a local model serves them one by one anyway
+
+/** Asking again while the same question is still being investigated (a closed and reopened dialog) joins that run. */
+async function investigate(engine, missionId, exclude = [], mode = 'auto') {
+  const run = engine.runs[missionId];
+  if (run.status !== 'running') throw new HttpError(409, 'The agent works on a running incident. Start it first.');
+  const question = JSON.stringify([run.token, mode, exclude]);
+  const current = pending.get(missionId);
+  if (current) {
+    if (current.question === question) return current.answer;
+    throw new HttpError(409, 'The agent is still working on an earlier question. Try again in a moment.');
+  }
+  const answer = solve(engine, missionId, run, exclude, mode);
+  pending.set(missionId, { question, answer });
+  try { return await answer; } finally { pending.delete(missionId); }
+}
+
+async function solve(engine, missionId, run, exclude, mode) {
+  const facts = await gather(engine, missionId);
+  const cfg = mode === 'rules' ? null : llm.config();
+  let result = null;
+  let fallback;
+  if (cfg) {
+    try { result = await llm.runModel(facts, exclude, cfg); } catch (e) {
+      console.error(`Incident agent model failed: ${e.message}`);
+      fallback = e.name === 'TimeoutError' ? 'the model took too long' : /^(model server|the model)/.test(e.message) ? e.message : 'the model server could not be reached';
+    }
+  }
+  if (!result) result = { ...diagnose({ ...facts, exclude }), source: { kind: 'rules', fallback } };
+  if (engine.runs[missionId] !== run || run.status !== 'running') throw new HttpError(409, 'The incident changed while the agent was investigating. Ask again.');
+  const who = result.source.kind === 'model' ? `Incident agent (${result.source.model})` : 'Incident agent (rules)';
+  run.log.push({ t: Date.now(), kind: 'agent', text: result.proposal ? `${who} proposes: ${result.proposal.feature} off for segment "${result.proposal.segment}". Awaiting human approval.` : `${who}: ${result.reason}` });
   return result;
 }
 
-module.exports = { diagnose, investigate };
+module.exports = { diagnose, investigate, words };

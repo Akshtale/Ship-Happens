@@ -4,3 +4,6 @@ node_modules/
 missions/director-*.json
 
 docs/trailer/audio/
+triage-records/
+triage.env
+my-incident.*

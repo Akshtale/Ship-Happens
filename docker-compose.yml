@@ -45,6 +45,14 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-captain@ship.happens}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Str0ng-Passw0rd!}
       RATE_LIMIT_WRITE: ${RATE_LIMIT_WRITE:-120}
+      # optional: an OpenAI-compatible model for the incident agent. Empty = the built-in rule-based agent.
+      AGENT_BASE_URL: ${AGENT_BASE_URL:-}
+      AGENT_MODEL: ${AGENT_MODEL:-}
+      AGENT_API_KEY: ${AGENT_API_KEY:-}
+      AGENT_REASONING_EFFORT: ${AGENT_REASONING_EFFORT-none}   # "none" stops thinking models stalling; empty omits it
+      AGENT_TIMEOUT_MS: ${AGENT_TIMEOUT_MS:-180000}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"       # reach a model server on your machine (needed on Linux)
     volumes:
       - ./missions:/app/missions                  # drop your own scenario JSON here
     ports:

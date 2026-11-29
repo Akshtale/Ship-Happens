@@ -6,6 +6,7 @@ const R = (x, y, w, h, rx, cls = '') => `<rect x="${x}" y="${y}" width="${w}" he
 const G = (cls, body) => `<g class="${cls}">${body}</g>`;
 
 const ICONS = {
+  info: C(12, 12, 8.5) + G('a-nudge', P('M12 11v5.5') + C(12, 7.9, 0.6)),
   overview: R(3.5, 3.5, 7, 7, 2, 'a-pop') + R(13.5, 3.5, 7, 7, 2, 'a-pop d1') + R(13.5, 13.5, 7, 7, 2, 'a-pop d2') + R(3.5, 13.5, 7, 7, 2, 'a-pop d3'),
   flag: P('M5 21V4') + G('a-wave', P('M5 4.5c4-2 7 2 11 0l2-.8v9.600l-2 .8c-4 2-7-2-11 0')),
   inspect: G('a-nudge', C(11, 11, 6.5) + P('M16 16l4.5 4.5')) + P('M8.5 11h5', 'a-draw'),

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 // The Flagsmith incident agent from a terminal: investigate, propose, STOP for your approval, apply, verify.
-//   node scripts/incident-agent.js [scenario] [--start]
+//   node scripts/incident-agent.js [scenario] [--start] [--rules]
 //   --start   start a fresh run of the scenario first (with a random root cause)
+//   --rules   use the built-in rules even when a model is configured
 // Nothing is changed unless you type "y". Needs the stack running (docker compose up -d).
 const readline = require('node:readline');
 const BRIDGE = process.env.BRIDGE_URL || 'http://localhost:3000';
@@ -26,11 +27,12 @@ const cli = (a) => `flagsmith flag ${a.type === 'remove_override' ? 'delete' : '
   const tried = [];
   try {
     for (;;) {
-      const plan = await api('POST', `/missions/${mission}/agent`, { exclude: tried });
-      console.log('\nInvestigation');
+      const plan = await api('POST', `/missions/${mission}/agent`, { exclude: tried, mode: args.includes('--rules') ? 'rules' : 'auto' });
+      const s = plan.source;
+      console.log(`\nInvestigation by ${s.kind === 'model' ? `${s.model} (${s.turns} model calls, ${s.tokens} tokens, ${(s.ms / 1000).toFixed(1)} s)` : `the rule-based agent${s.fallback ? ` (model not used: ${s.fallback})` : ''}`}`);
       plan.steps.forEach((s, i) => console.log(`  ${i + 1}. ${s.capability}: ${s.finding}\n     ${s.call}`));
       if (!plan.proposal) { console.log(`\nNo proposal. ${plan.reason}`); return; }
-      console.log(`\nProposal (${plan.confidence} confidence)\n  ${plan.reason}\n  ${cli(plan.proposal)}\n  rollback: ${cli({ ...plan.proposal, type: 'remove_override' })}`);
+      console.log(`\nProposal (${s.kind === 'model' ? "blast radius checked by code; the reason is the model's own" : `${plan.confidence} confidence`})\n  ${plan.reason}\n  ${cli(plan.proposal)}\n  rollback: ${cli({ ...plan.proposal, type: 'remove_override' })}`);
       if (!(await approved('\nApply this change? [y/N] '))) { console.log('\nNot approved. Nothing was changed.'); return; }
       // the approval is single-use and bound to exactly this action
       const ticket = await api('POST', `/missions/${mission}/proposals`, plan.proposal);

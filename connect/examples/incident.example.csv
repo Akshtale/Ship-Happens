@@ -1,0 +1,7 @@
+id,status,error,app_version,region,plan
+user-100,failing,"Payment failed: PaymentSheet is not available in this app build",3.9,eu,pro
+user-101,failing,"Payment failed: PaymentSheet is not available in this app build",4.0,us,free
+user-102,failing,"PaymentSheet is not available",4.1,apac,pro
+user-200,healthy,,4.2,eu,pro
+user-201,healthy,,4.8,us,free
+user-202,healthy,,5.1,apac,team
