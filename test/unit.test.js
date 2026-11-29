@@ -159,3 +159,48 @@ test('incident agent: proposes only when one segment isolates the affected users
   assert.equal(diagnose({ identities, flags, segments, exclude: ['checkout'] }).proposal, null, 'a suspect that failed is not proposed again');
   assert.equal(diagnose({ identities: identities.map((i) => ({ ...i, failing: false })), flags, segments }).proposal, null);
 });
+
+test('model agent: code rejects an unsafe proposal, the model can correct it, and it never gets a write tool', async () => {
+  const { runModel, config } = require('../server/llm-agent');
+  assert.equal(config({}), null, 'off unless configured');
+  const facts = {
+    identities: [
+      { id: 'a', traits: { app: 3 }, failing: true, symptom: 'Pay failed.', flags: { checkout: { enabled: true }, banner: { enabled: false } } },
+      { id: 'b', traits: { app: 5 }, failing: false, symptom: '', flags: { checkout: { enabled: true }, banner: { enabled: true } } },
+    ],
+    flags: [{ name: 'checkout', enabled: true, description: 'pay' }, { name: 'banner', enabled: true, description: 'ad' }],
+    segments: [{ name: 'old', conditions: [{ property: 'app', operator: 'LESS_THAN', value: '4' }] }, { name: 'all', conditions: [{ property: 'app', operator: 'GREATER_THAN', value: '0' }] }],
+  };
+  const call = (name, args = {}) => ({ choices: [{ message: { content: '', tool_calls: [{ id: name, type: 'function', function: { name, arguments: JSON.stringify(args) } }] } }], usage: { total_tokens: 10 } });
+  const script = (...replies) => { const seen = []; let n = 0; return { seen, send: async (_cfg, body) => { seen.push(body); return replies[Math.min(n++, replies.length - 1)]; } }; };
+  const cfg = { model: 'fake', timeoutMs: 1000 };
+
+  const s = script(
+    call('propose_override', { segment: 'old', feature: 'checkout' }), // before reading anything
+    call('list_segments'), call('list_flags'),
+    call('propose_override', { segment: 'all', feature: 'checkout' }), // would also hit a healthy user
+    call('propose_override', { segment: 'old', feature: 'banner' }), // not on for the affected user
+    call('propose_override', { segment: 'old', feature: 'checkout', reason: 'old app' }),
+  );
+  const out = await runModel(facts, [], cfg, s.send);
+  assert.deepEqual(out.proposal, { type: 'segment_override', feature: 'checkout', segment: 'old', enabled: false });
+  assert.equal(out.steps.filter((x) => x.finding.startsWith('Rejected')).length, 3);
+  assert.equal(out.source.tokens, 60);
+  assert.deepEqual(s.seen[0].tools.map((t) => t.function.name).sort(), ['evaluate_identity', 'list_flags', 'list_segments', 'no_safe_change', 'propose_override']);
+
+  const excluded = script(call('list_segments'), call('list_flags'), call('propose_override', { segment: 'old', feature: 'checkout' }), call('no_safe_change', { reason: 'nothing left' }));
+  assert.equal((await runModel(facts, ['checkout'], cfg, excluded.send)).proposal, null, 'a suspect that failed cannot be proposed again');
+  await assert.rejects(runModel(facts, [], cfg, script(call('toString')).send), /did not finish/, 'unknown tools are refused and the loop is bounded');
+  await assert.rejects(runModel(facts, [], cfg, async () => ({})), /no message/);
+});
+
+test('model agent: after enough reading, only the deciding tools are offered', async () => {
+  const { runModel } = require('../server/llm-agent');
+  const facts = { identities: [{ id: 'a', traits: { n: 1 }, failing: true, symptom: 'x', flags: { f: { enabled: true } } }, { id: 'b', traits: { n: 2 }, failing: false, symptom: '', flags: { f: { enabled: true } } }], flags: [{ name: 'f', enabled: true, description: 'x' }], segments: [{ name: 's', conditions: [{ property: 'n', operator: 'EQUAL', value: '1' }] }] };
+  const call = (name, args = {}) => ({ choices: [{ message: { tool_calls: [{ id: name, function: { name, arguments: JSON.stringify(args) } }] } }] });
+  const offered = [];
+  const script = [call('list_segments'), call('list_flags'), ...Array(6).fill(call('evaluate_identity', { identity: 'a' }))];
+  await assert.rejects(runModel(facts, [], { model: 'fake', timeoutMs: 1000 }, async (_c, body) => { offered.push(body.tools.map((t) => t.function.name)); return script.shift(); }), /did not finish/);
+  assert.equal(offered[5].length, 5);
+  assert.deepEqual(offered[6].sort(), ['no_safe_change', 'propose_override']);
+});

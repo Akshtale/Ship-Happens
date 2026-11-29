@@ -6,7 +6,7 @@
 //   node scripts/simulate-players.js 240          # once, so the experiment has data
 //   NODE_PATH=$(npm root -g) node scripts/record-demo.js
 //
-// Needs `playwright` and ffmpeg. Output: docs/demo/ship-happens-demo.mp4 (silent; add a voiceover if you like,
+// With AGENT_MODEL configured the agent section is the real model. Needs `playwright` and ffmpeg. Output: docs/demo/ship-happens-demo.mp4 (silent; add a voiceover if you like,
 // docs/demo/SCRIPT.md has the caption timings). Set STUB_FLAGSMITH_UI_FLAGS=1 if the machine cannot reach
 // flagsmith.com (the dashboard fetches its own UI flags from there; project data stays real).
 const { chromium } = require('playwright');
@@ -101,15 +101,31 @@ function captionInit() {
   await page.locator('text="Segment Overrides" >> visible=true').first().click(); await sleep(1500);
   await say('The self-hosted Flagsmith dashboard', 'The same segment override, in Flagsmith itself: legacy-suits is off, everyone else keeps the new filter.', 7);
 
+  // the incident is also on the flag itself, in Flagsmith's own Health tab
+  await page.locator('text="Health" >> visible=true').first().click(); await sleep(2200);
+  await say('Feature Health', 'The fix is a mitigation, not a repair. Ship Happens marks the flag unhealthy in Flagsmith, with the reason, so the whole team can see it.', 7.5);
+
   // 4. the agent (Track 02): a different incident
   await page.goto(`${BRIDGE}/?mission=checkout-meltdown`); await loaded();
-  await say('A second incident: checkout', 'The same engine with no spaceship. Some customers cannot pay.', 4.5);
-  await page.click('#btnAgent'); await page.waitForSelector('#agReview:not([hidden])', { timeout: 20000 }); await sleep(600);
-  await say('Flagsmith incident agent', 'It evaluates identities, reads segments and flag state, matches the errors to release notes, then proposes. It is deterministic, not an LLM.', 9);
+  await say('A second incident: an online store', 'The same engine, now a checkout pipeline. Some customers cannot pay.', 5);
+  const { model } = await (await fetch(`${BRIDGE}/api/agent`)).json();
+  await page.click('#btnAgent');
+  if (model) await say('Flagsmith incident agent', `A model on this machine (${model}) investigates with read-only Flagsmith tools. It has no tool that changes anything.`, 6);
+  await page.waitForSelector('#agReview:not([hidden])', { timeout: 200000 }); await sleep(600);
+  // the caption follows what actually happened: if the model failed, the app fell back to the rules and the video says so
+  const byModel = (await page.textContent('#agSource')).startsWith('Investigated by the model');
+  await say('A proposal, checked by code', byModel
+    ? 'Code confirms the segment matches every affected user and no healthy one, and that the flag is on for them.'
+    : 'This run used the built-in rules: match the segment, then match the errors to release notes.', 8);
   await page.click('#agReview'); await page.waitForSelector('#apYes:not([disabled])'); await sleep(500);
   await say('A human approves every change', 'The agent cannot apply anything. The approval is single-use and bound to this exact change.', 5.5);
   await page.click('#apYes'); await page.waitForSelector('#dlgDebrief[open]'); await sleep(900);
   await say('Verified', 'Flagsmith confirms nobody is affected. Causes change between runs, so the answer cannot be memorised.', 6);
+
+  // the run for section 6 starts now, so the video does not sit waiting for it
+  const { model: ownModel } = await (await fetch(`${BRIDGE}/api/agent`)).json();
+  const ownRun = require('./demo-own-project')({ flagsmith: FLAGSMITH, email: EMAIL, password: PASSWORD, model: ownModel });
+  ownRun.catch(() => {}); // reported where it is awaited
 
   // 5. the experiment (Track 01): Flagsmith's own results page
   await page.goto(`${FLAGSMITH}/project/1/environment/${environment}/experiments`); await sleep(3000);
@@ -118,7 +134,19 @@ function captionInit() {
   await page.mouse.wheel(0, 520); await sleep(900);
   await say('Results computed by Flagsmith', 'The traffic is 240 simulated players with success rates set in a script. It proves the pipeline, not how people behave.', 8);
 
-  // 6. the skill (Track 04) and close
+  // 6. the same triage on a project of your own: the real command-line tool, run now against a separate organisation
+  const output = await ownRun;
+  await page.goto('about:blank');
+  await page.evaluate((text) => {
+    document.body.style.cssText = 'margin:0;background:#0b1016;color:#dbe4ee;font:14.5px/1.38 "JetBrains Mono",Consolas,monospace;padding:20px 52px 170px';
+    const command = document.createElement('div'); command.textContent = '$ node --env-file=triage.env connect/triage.js run my-incident.csv'; command.style.cssText = 'color:#2ee6bd;font-weight:700;margin-bottom:12px';
+    const pre = document.createElement('pre'); pre.textContent = text.trim(); pre.style.cssText = 'margin:0;white-space:pre-wrap;font:inherit';
+    document.body.replaceChildren(command, pre);
+  }, output);
+  await say('On your own project', 'Not only these scenarios: export failing and healthy users from your logs or database, and point the tool at your Flagsmith. This is its real output on a separate test project.', 10);
+  await say('Read-only until you confirm', 'It proposes one segment override, warns when the cause is unconfirmed, and applies only after you type the environment name. Every change can be undone.', 8.5);
+
+  // 7. the skill (Track 04) and close
   await page.goto(BRIDGE); await page.waitForSelector('#missions .mission-card'); await sleep(700);
   await say('Also included', 'An Agent Skill that runs the same triage with only the Flagsmith CLI: investigate, propose, stop for approval, apply, verify.', 6.5);
   await say('Break it here, not in production', 'github.com/Akshtale/Ship-Happens  ·  docker compose up -d --build', 5.5);

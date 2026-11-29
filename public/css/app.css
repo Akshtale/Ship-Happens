@@ -199,14 +199,11 @@ select option { background: var(--solid); color: var(--foreground); }
 /* ---------- the centre column is an open stage: stats, the vessel, then the dock ---------- */
 .col-ship { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
 .stage-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.bump { animation: bump 0.5s var(--spring); }
-@keyframes bump { 40% { transform: scale(1.16); } }
 
 .vessel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; flex: 1 1 0; min-height: 140px; align-items: stretch; }
 .vessel #ship { min-width: 0; min-height: 0; }
 .vessel[data-layout="viewport"] #ship { height: 100%; }
-.vessel[data-layout="schematic"], .vessel[data-layout="wide"] { align-content: center; }
-.vessel[data-layout="schematic"] .ship-svg { height: 100%; max-height: 300px; }
+.vessel[data-layout="wide"] { align-content: center; }
 .ship-svg { display: block; width: 100%; height: auto; max-height: 280px; margin: 0 auto; }
 
 /* ---------- 3D viewport ---------- */
@@ -268,11 +265,6 @@ select option { background: var(--solid); color: var(--foreground); }
 .crew-card .status { color: var(--tone); font-size: 11px; font-weight: 600; text-transform: capitalize; }
 
 /* ---------- flat diagrams (checkout mission, or no WebGL) ---------- */
-.schematic-hull { fill: url(#shHull); stroke: var(--muted-foreground); stroke-width: 7; }
-.schematic-grid { fill: none; stroke: #8da0b4; stroke-width: 4; opacity: 0.35; }
-.zone .z-box { fill: var(--solid); stroke: var(--ok); stroke-width: 6; transition: fill 0.4s, stroke 0.4s; }
-.zone .z-num { fill: var(--foreground); font: 800 34px var(--font); text-anchor: middle; dominant-baseline: central; }
-.zone.DEGRADED .z-box { stroke: var(--warn); } .zone.CRITICAL .z-box { stroke: var(--bad); } .zone.RECOVERING .z-box { stroke: var(--info); }
 .hull { fill: var(--card); stroke: var(--border-strong); stroke-width: 2; }
 .hull-line { fill: none; stroke: var(--border-strong); stroke-width: 1; }
 .conduit { fill: none; stroke: var(--border-strong); stroke-width: 2; stroke-dasharray: 3 7; animation: flow 1.4s linear infinite; }
@@ -339,6 +331,7 @@ select option { background: var(--solid); color: var(--foreground); }
 .guide-track li span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--muted); font-weight: 800; }
 .guide-track li.now { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--foreground); }
 .guide-track li.now span { background: var(--primary); color: var(--primary-foreground); animation: bump 0.55s var(--spring); }
+@keyframes bump { 40% { transform: scale(1.16); } }
 .guide-track li.done span { background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok); }
 .guide-now { animation: slidein 0.45s var(--ease); }
 .guide-text { margin: 0; font-size: var(--fs-2); font-weight: 700; line-height: 1.35; }
@@ -482,7 +475,7 @@ kbd { padding: 2px 8px; border: 1px solid var(--border-strong); border-bottom-wi
   .how li + li { border-left: 0; border-top: 1px solid var(--border); }
   .impact { grid-template-columns: 1fr; }
 }
-@media (max-width: 420px) { .vessel[data-layout="schematic"] { grid-template-columns: minmax(0, 1fr); } .ship-svg { max-height: 230px; } }
+@media (max-width: 420px) { .ship-svg { max-height: 230px; } }
 
 /* ============ preferences ============ */
 @media (prefers-reduced-motion: reduce) {
@@ -544,3 +537,47 @@ button, a, select, summary { touch-action: manipulation; }
 .log > div.agent::before { background: var(--info); }
 @media (max-width: 1080px) { .panel-head .icon-btn { display: none; } }
 @media (max-width: 1240px) { #btnAgent .btn-label { display: none; } }
+
+/* ============ about ============ */
+dialog#dlgAbout { width: min(760px, calc(100% - 24px)); }
+.about { display: grid; gap: 10px; padding: 18px; }
+.about > * { margin: 0; }
+.about-hero { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent); border-radius: var(--radius);
+  background: radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--primary) 24%, transparent), transparent 62%), radial-gradient(90% 140% at 100% 100%, color-mix(in srgb, var(--info) 20%, transparent), transparent 60%), var(--muted); }
+.about-hero img { flex: none; border-radius: 16px; box-shadow: var(--shadow); }
+.about-hero h2 { margin: 0 0 2px; font-size: 24px; }
+.about-hero p { margin: 0; color: var(--muted-foreground); }
+.about-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0; list-style: none; }
+.about-flow li { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 9px 6px; background: var(--muted); border-radius: var(--radius-md); font-weight: 700; font-size: var(--fs-0); transition: transform 0.25s var(--spring); }
+.about-flow li:hover { transform: translateY(-2px); }
+.about-flow .i { width: 18px; height: 18px; color: var(--primary); }
+.about-truth { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.about-truth section { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.about-truth h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: var(--fs-0); text-transform: uppercase; letter-spacing: 0.06em; }
+.about-truth .i { width: 16px; height: 16px; color: var(--primary); }
+.about-truth p { margin: 0; font-size: var(--fs-0); color: var(--muted-foreground); }
+.about-tech { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0; list-style: none; }
+.about-tech li, .social { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px; background: var(--muted); border: 1px solid transparent; border-radius: var(--radius-md); }
+.about-tech small, .social small, .about-maker small { display: block; font-size: 11px; color: var(--muted-foreground); }
+.about-tech b, .social b { display: block; font-size: var(--fs-0); }
+.about-tech .logo, .about-tech .i { flex: none; width: 22px; height: 22px; }
+.about-tech .i { color: var(--primary); }
+.logo { fill: currentColor; }
+.about .brief-sub { margin: 0; }
+.about .dialog-actions { margin: 0; }
+.about-maker { display: flex; align-items: center; gap: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.about-avatar { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(135deg, var(--primary), var(--info)); color: var(--primary-foreground); font-weight: 800; font-family: var(--font-display); }
+.about-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.social { color: var(--foreground); text-decoration: none; transition: transform 0.25s var(--spring), border-color 0.2s; }
+.social:hover, .social:focus-visible { transform: translateY(-2px); border-color: var(--primary); }
+.social .logo { flex: none; width: 20px; height: 20px; }
+.social span:last-child, .about-tech li span:last-child { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .about-tech, .about-links { grid-template-columns: repeat(2, minmax(0, 1fr)); } .about-truth { grid-template-columns: minmax(0, 1fr); } }
+#agSource:empty { display: none; }
+
+/* ============ the way to your own project ============ */
+.home-own { margin: 8px 0 0; }
+.home-own a { display: grid; gap: 2px; padding: 10px 14px; color: var(--foreground); text-decoration: none; border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent); background: color-mix(in srgb, var(--primary) 8%, transparent); border-radius: var(--radius-md); }
+.home-own a:hover, .home-own a:focus-visible { border-color: var(--primary); }
+.home-own b { color: var(--primary); }
+.home-own span { font-size: var(--fs-0); color: var(--muted-foreground); }

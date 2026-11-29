@@ -1,6 +1,7 @@
 import { esc, reducedMotion } from './util.js';
+import { ANCHORS as PIPELINE_ANCHORS, SHADOWS as PIPELINE_SHADOWS, PARCEL_SPACING, buildPipeline } from './pipeline3d.js';
 
-// A real-time 3D vessel in plain WebGL. The model is generated in code (no model files, textures or libraries), so the
+// Real-time 3D views in plain WebGL: the vessel, and the checkout pipeline for storefront scenarios. Models are generated in code (no model files, textures or libraries), so the
 // app keeps zero dependencies and its strict CSP. Everything that signals state is driven by live system status: damaged
 // sections glow on the hull and each system has a numbered pin that matches the readout cards below the viewport.
 
@@ -16,7 +17,7 @@ const HULL_DARK = mat([0.27, 0.3, 0.34], 0.4, 0, 1);
 const METAL = mat([0.15, 0.16, 0.18], 0.85);
 const TRIM = mat([0.78, 0.3, 0.18], 0.4, 0, 0.5);
 const GOLD = mat([0.62, 0.45, 0.18], 0.8);
-const SOLAR = mat([0.035, 0.075, 0.2], 0.95);
+const SOLAR = mat([0.045, 0.13, 0.34], 0.68);
 const GLASS = mat([0.55, 0.82, 1.0], 0.9, 0.85);
 const WINDOW = mat([1.0, 0.84, 0.55], 0.2, 0.95);
 const THRUST = mat([0.45, 0.8, 1.0], 0, 1.5);
@@ -48,17 +49,64 @@ function createMesh() {
     for (let i = 0; i < k; i++) quad(lower[i], lower[(i + 1) % k], upper[(i + 1) % k], upper[i], m, mid);
     for (const loop of [lower, upper]) for (let i = 1; i < k - 1; i++) quad(loop[0], loop[i], loop[i + 1], loop[i + 1], m, mid);
   }
-  const box = ([x, y, z], [w, h, d], m) => {
-    const face = (yy) => [[x - w / 2, yy, z - d / 2], [x + w / 2, yy, z - d / 2], [x + w / 2, yy, z + d / 2], [x - w / 2, yy, z + d / 2]];
-    solid(face(y - h / 2), face(y + h / 2), m);
-  };
+  /**
+   * A box with chamfered edges. The chamfer takes the normals of the two faces it joins, so the shading rolls across it
+   * and the edge catches light the way a machined part does.
+   */
+  function box(centre, size, m, bevel = Math.min(0.04, Math.min(...size) * 0.22)) {
+    const half = size.map((v) => v / 2);
+    const axis = (i, s) => [0, 1, 2].map((k) => (k === i ? s : 0));
+    /** The corner of the face on axis i: full size along i, pulled in by the bevel along the other two. */
+    const at = (i, signs) => [0, 1, 2].map((k) => centre[k] + signs[k] * (k === i ? half[k] : half[k] - bevel));
+    const strip = (pts, normals) => { for (const [a, b, c] of [[0, 1, 2], [0, 2, 3]]) tri(pts[a], pts[b], pts[c], normals[a], normals[b], normals[c], m); };
+    for (let i = 0; i < 3; i++) {
+      const [u, v] = [(i + 1) % 3, (i + 2) % 3];
+      for (const s of [-1, 1]) {
+        const n = axis(i, s);
+        strip([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const g = [0, 0, 0]; g[i] = s; g[u] = a; g[v] = b; return at(i, g); }), [n, n, n, n]);
+      }
+      for (const su of [-1, 1]) for (const sv of [-1, 1]) { // the chamfer running along axis i
+        const g = (a) => { const out = [0, 0, 0]; out[i] = a; out[u] = su; out[v] = sv; return out; };
+        strip([at(u, g(-1)), at(u, g(1)), at(v, g(1)), at(v, g(-1))], [axis(u, su), axis(u, su), axis(v, sv), axis(v, sv)]);
+      }
+    }
+    for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) tri(at(0, [x, y, z]), at(1, [x, y, z]), at(2, [x, y, z]), [x, 0, 0], [0, y, 0], [0, 0, z], m);
+  }
   /** Horizontal plate: outline of [x, z] points, centred on height y. */
   const wing = (outline, y, thickness, m) => solid(outline.map(([x, z]) => [x, y - thickness / 2, z]), outline.map(([x, z]) => [x, y + thickness / 2, z]), m);
   /** Vertical plate: outline of [x, y] points, centred on depth z. */
   const fin = (outline, z, thickness, m) => solid(outline.map(([x, y]) => [x, y, z - thickness / 2]), outline.map(([x, y]) => [x, y, z + thickness / 2]), m);
 
+  /** An upright round slab (around the y axis) with a rounded top rim. */
+  function drum([cx, cy, cz], radius, height, m, { sz = 1, seg = 56, bevel = Math.min(0.05, height * 0.35) } = {}) {
+    const top = cy + height / 2;
+    const profile = [[radius, cy - height / 2, 1, 0], [radius, top - bevel, 1, 0], [radius - bevel, top, 0, 1], [0.001, top, 0, 1]];
+    const point = ([r, y], a) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r * sz];
+    const normal = ([, , nr, ny], a) => norm([Math.cos(a) * nr, ny, (Math.sin(a) * nr) / sz]);
+    for (let i = 0; i < profile.length - 1; i++) {
+      for (let j = 0; j < seg; j++) {
+        const a = (j / seg) * Math.PI * 2, b = ((j + 1) / seg) * Math.PI * 2, p = profile[i], q = profile[i + 1];
+        tri(point(p, a), point(q, a), point(q, b), normal(p, a), normal(q, a), normal(q, b), m);
+        tri(point(p, a), point(q, b), point(p, b), normal(p, a), normal(q, b), normal(p, b), m);
+      }
+    }
+  }
+
+  /** A smooth ring facing the viewer (in the x-y plane): radius R, tube radius r. */
+  function torus([cx, cy, cz], R, r, m, { seg = 48, sides = 14 } = {}) {
+    const point = (a, b) => [cx + Math.cos(a) * (R + Math.cos(b) * r), cy + Math.sin(a) * (R + Math.cos(b) * r), cz + Math.sin(b) * r];
+    const normal = (a, b) => [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)];
+    for (let i = 0; i < seg; i++) {
+      for (let j = 0; j < sides; j++) {
+        const [a, a2] = [i, i + 1].map((k) => (k / seg) * Math.PI * 2), [b, b2] = [j, j + 1].map((k) => (k / sides) * Math.PI * 2);
+        tri(point(a, b), point(a2, b), point(a2, b2), normal(a, b), normal(a2, b), normal(a2, b2), m);
+        tri(point(a, b), point(a2, b2), point(a, b2), normal(a, b), normal(a2, b2), normal(a, b2), m);
+      }
+    }
+  }
+
   /** Surface of revolution around the x axis. profile: [x, radius] from nose to tail. */
-  function lathe(profile, m, { at = [0, 0, 0], sy = 1, sz = 1, seg = 40 } = {}) {
+  function lathe(profile, m, { at = [0, 0, 0], sy = 1, sz = 1, seg = 56 } = {}) {
     for (let i = 0; i < profile.length - 1; i++) {
       const [x0, r0] = profile[i], [x1, r1] = profile[i + 1];
       const len = Math.hypot(x1 - x0, r1 - r0) || 1;
@@ -72,7 +120,18 @@ function createMesh() {
       }
     }
   }
-  return { data, box, wing, fin, lathe };
+  return { data, box, wing, fin, lathe, drum, torus };
+}
+
+/** Soft contact shadows: flat ellipses on the floor. The "gloss" slot carries the distance from the centre. */
+function buildShadows(spots) {
+  const data = [];
+  const seg = 40;
+  for (const [x, y, z, rx, rz] of spots) {
+    const vert = (a, t) => data.push(x + Math.cos(a) * rx * t, y, z + Math.sin(a) * rz * t, 0, 1, 0, 0, 0, 0, t, 0, 0);
+    for (let j = 0; j < seg; j++) { vert(0, 0); vert((j / seg) * Math.PI * 2, 1); vert(((j + 1) / seg) * Math.PI * 2, 1); }
+  }
+  return data;
 }
 
 /** An engine bell with a glowing throat; its exhaust opening faces -x. */
@@ -216,7 +275,37 @@ function buildPlumes() {
   return data;
 }
 
+/* ---------------- the models a viewport can show ---------------- */
+// parts: mesh data plus how each part moves. halfWidth/halfHeight and centre frame the camera.
+const MODELS = {
+  space: {
+    anchors: ANCHORS, yaw: -0.62, pitch: 0.36, sway: 0.2, halfWidth: 5.55, halfHeight: 2.55, centre: -0.35,
+    tag: 'Live hull view', name: 'the vessel',
+    parts: () => [{ data: buildHull() }, { data: buildRing(), move: (t) => rotateX(t * 0.22) }],
+    plumes: buildPlumes,
+  },
+  commerce: {
+    anchors: PIPELINE_ANCHORS, yaw: -0.24, pitch: 0.34, sway: 0.1, halfWidth: 5.9, halfHeight: 2.35, centre: 0,
+    tag: 'Live pipeline view', name: 'the checkout pipeline', shadows: PIPELINE_SHADOWS,
+    parts: () => {
+      const { stations, parcels } = buildPipeline(createMesh, mat);
+      return [{ data: stations }, { data: parcels, move: (t) => translate((t * 0.45) % PARCEL_SPACING, 0, 0) }];
+    },
+  },
+};
+/** Whether there is a 3D model whose pins fit this many systems. */
+export const has3d = (scene, count) => !!MODELS[scene] && (scene === 'space' || count === MODELS[scene].anchors.length);
+
 /* ---------------- shaders ---------------- */
+const SHADOW_FRAGMENT = `
+precision mediump float;
+varying vec3 vWorld, vNormal, vColor, vMat, vObject;
+uniform float uTime;
+void main() {
+  float a = pow(max(1.0 - vMat.x, 0.0), 1.6) * 0.5;
+  gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+}`;
+
 const VERTEX = `
 attribute vec3 aPos, aNormal, aColor, aMat;
 uniform mat4 uViewProj, uModel;
@@ -234,6 +323,18 @@ uniform vec3 uEye, uRim;
 uniform float uTime;
 uniform vec3 uHotPos[${MAX_SYSTEMS}], uHotColor[${MAX_SYSTEMS}];
 float hash(vec3 p) { return fract(sin(dot(p, vec3(12.989, 78.233, 37.719))) * 4375.85); }
+
+// A studio the surfaces reflect, made up in code: dim floor, cool sky, a wide softbox overhead and two strip lights.
+// "blur" widens the lights, standing in for rough surfaces.
+vec3 studio(vec3 r, float blur) {
+  vec3 room = mix(vec3(0.036, 0.04, 0.046), vec3(0.16, 0.23, 0.34), smoothstep(-0.35 - blur, 0.35 + blur, r.y));
+  float top = smoothstep(0.72 - blur, 0.96, dot(r, normalize(vec3(0.15, 0.95, 0.3))));
+  float side = smoothstep(0.88 - blur, 0.985, dot(r, normalize(vec3(-0.8, 0.28, 0.5))));
+  float back = smoothstep(0.86 - blur, 0.985, dot(r, normalize(vec3(0.75, 0.2, -0.62))));
+  return room + (vec3(1.5, 1.46, 1.38) * top + vec3(0.5, 0.8, 1.15) * side + vec3(0.62, 0.64, 0.68) * back) * (1.0 - blur * 0.6);
+}
+vec3 filmic(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+
 void main() {
   vec3 n = normalize(vNormal), view = normalize(uEye - vWorld);
   if (dot(n, view) < 0.0) n = -n;
@@ -252,18 +353,30 @@ void main() {
     gloss *= 0.75 + tone * 0.5;
   }
 
-  vec3 sunDir = normalize(vec3(0.45, 0.78, 0.55)), fillDir = normalize(vec3(-0.35, -0.75, 0.25));
-  float sun = max(dot(n, sunDir), 0.0);
-  float fill = max(dot(n, fillDir), 0.0);
-  float sky = 0.5 + 0.5 * n.y;
-  vec3 light = vec3(1.28, 1.19, 1.05) * sun + vec3(0.1, 0.24, 0.42) * fill + mix(vec3(0.07, 0.08, 0.11), vec3(0.17, 0.2, 0.25), sky);
-  float spec = pow(max(dot(n, normalize(sunDir + view)), 0.0), 12.0 + gloss * 90.0) * gloss;
-  float rim = pow(1.0 - max(dot(n, view), 0.0), 3.0);
-  vec3 color = base * light + vec3(1.0, 0.94, 0.84) * spec * 0.85 + uRim * rim * 0.42;
+  // light in linear space: material colours are authored as screen colours, so decode them first
+  vec3 albedo = pow(max(base, 0.0), vec3(2.2));
+  float metal = smoothstep(0.7, 0.82, gloss);            // the glossiest materials are the metals
+  float rough = clamp(1.0 - gloss * 0.82, 0.14, 0.9);
+  vec3 f0 = mix(vec3(0.04), albedo, metal);
+  float facing = max(dot(n, view), 0.0);
+  vec3 fresnel = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - facing, 5.0);
 
-  if (glow > 2.0) color = mix(base * 0.18, base * 1.5, step(0.72, fract(uTime * 0.8 + vObject.z * 0.13)));
-  else if (glow > 1.0) color = base * (1.25 + 0.12 * sin(uTime * 23.0 + vObject.y * 9.0));
-  else if (glow > 0.0) color = mix(color, base * 1.08, glow);
+  // key, fill and ambient from above and below
+  vec3 keyDir = normalize(vec3(0.45, 0.78, 0.55)), fillDir = normalize(vec3(-0.6, -0.2, 0.55));
+  float key = max(dot(n, keyDir), 0.0);
+  vec3 ambient = mix(vec3(0.044, 0.047, 0.054), vec3(0.19, 0.24, 0.32), 0.5 + 0.5 * n.y);
+  vec3 light = vec3(2.5, 2.32, 2.05) * key + vec3(0.22, 0.42, 0.7) * max(dot(n, fillDir), 0.0) + ambient * 1.35;
+
+  float power = exp2(10.0 * (1.0 - rough)) + 2.0;
+  float spec = pow(max(dot(n, normalize(keyDir + view)), 0.0), power) * (power + 8.0) / 25.0;
+  vec3 color = albedo * light * (1.0 - metal * 0.85)
+    + fresnel * (studio(reflect(-view, n), rough * 0.55) * (1.0 + metal * 0.6) + vec3(1.0, 0.94, 0.84) * min(spec, 6.0) * key);
+  color += pow(uRim, vec3(2.2)) * pow(1.0 - facing, 3.0) * 0.9;   // back light that separates the silhouette
+
+  vec3 shine = pow(max(vColor, 0.0), vec3(2.2));
+  if (glow > 2.0) color = mix(shine * 0.05, shine * 3.0, step(0.72, fract(uTime * 0.8 + vObject.z * 0.13)));
+  else if (glow > 1.0) color = shine * (2.1 + 0.25 * sin(uTime * 23.0 + vObject.y * 9.0));
+  else if (glow > 0.0) color = mix(color, shine * 1.35, glow);
 
   // damaged systems light up the surrounding hull
   for (int i = 0; i < ${MAX_SYSTEMS}; i++) {
@@ -271,8 +384,7 @@ void main() {
     color += uHotColor[i] * reach * reach * (0.55 + 0.45 * sin(uTime * 4.5 + float(i)));
   }
 
-  color = color / (color + vec3(0.62)) * 1.52;
-  gl_FragColor = vec4(pow(color, vec3(0.92)), 1.0);
+  gl_FragColor = vec4(pow(filmic(color), vec3(1.0 / 2.2)), 1.0);
 }`;
 
 const PLUME_FRAGMENT = `
@@ -319,17 +431,16 @@ function compile(gl, vertex, fragment) {
   return { program, uniforms };
 }
 
-const DEFAULT_YAW = -0.62, DEFAULT_PITCH = 0.36;
-
 /**
  * Mount the 3D viewport inside `container`. Returns { update(systems), destroy() }, or null when WebGL is unavailable
- * (the caller then keeps the flat SVG schematic).
+ * (the caller then keeps the flat SVG diagram).
  */
-export function createShip3D(container, { showcase = false } = {}) {
+export function createShip3D(container, { showcase = false, scene = 'space' } = {}) {
+  const spec = MODELS[scene] || MODELS.space;
   const root = document.createElement('div');
   root.className = showcase ? 'viewport3d showcase' : 'viewport3d';
   root.innerHTML = `<canvas tabindex="0"></canvas><div class="pins" aria-hidden="true"></div>
-    <div class="vp-tag vp-tl" aria-hidden="true">Live hull view</div>
+    <div class="vp-tag vp-tl" aria-hidden="true">${spec.tag}</div>
     <div class="vp-tag vp-tr" aria-hidden="true"></div>
     <div class="vp-tag vp-br" aria-hidden="true">Drag to rotate. Double-click to reset.</div>`;
   const canvas = root.querySelector('canvas');
@@ -338,12 +449,13 @@ export function createShip3D(container, { showcase = false } = {}) {
   const gl = canvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true });
   if (!gl) return null;
 
-  let hullShader, plumeShader, meshes;
+  let hullShader, plumeShader, shadowShader, meshes;
   const hotPos = new Float32Array(MAX_SYSTEMS * 3), hotColor = new Float32Array(MAX_SYSTEMS * 3);
-  ANCHORS.forEach((a, i) => hotPos.set(a, i * 3));
+  spec.anchors.forEach((a, i) => hotPos.set(a, i * 3));
   try {
     hullShader = compile(gl, VERTEX, FRAGMENT);
     plumeShader = compile(gl, VERTEX, PLUME_FRAGMENT);
+    shadowShader = compile(gl, VERTEX, SHADOW_FRAGMENT);
   } catch (e) { console.warn('3D vessel unavailable:', e.message); return null; }
   const upload = (data) => {
     const buffer = gl.createBuffer();
@@ -351,11 +463,11 @@ export function createShip3D(container, { showcase = false } = {}) {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
     return { buffer, count: data.length / 12 };
   };
-  meshes = { hull: upload(buildHull()), ring: upload(buildRing()), plume: upload(buildPlumes()) };
+  meshes = { parts: spec.parts().map((p) => ({ ...upload(p.data), move: p.move })), plume: spec.plumes && upload(spec.plumes()), shadow: spec.shadows && upload(buildShadows(spec.shadows)) };
   container.replaceChildren(root);
   container.__html = undefined; // setHtml's cache no longer describes this element
 
-  let yaw = DEFAULT_YAW, pitch = DEFAULT_PITCH, userYaw = 0, userPitch = 0, drag = null, raf = 0, alert = 0, alertTarget = 0, last = 0;
+  let yaw = spec.yaw, pitch = spec.pitch, userYaw = 0, userPitch = 0, drag = null, raf = 0, alert = 0, alertTarget = 0, last = 0;
   let width = 0, height = 0, pins = [], signature = null;
   const still = reducedMotion();
 
@@ -388,30 +500,36 @@ export function createShip3D(container, { showcase = false } = {}) {
     const time = still ? 0 : now / 1000;
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
     alert += still ? alertTarget - alert : (alertTarget - alert) * Math.min(1, dt * 3);
-    yaw = DEFAULT_YAW + userYaw + (still || drag ? 0 : Math.sin(time * 0.16) * 0.2);
-    pitch = DEFAULT_PITCH + userPitch + (still || drag ? 0 : Math.sin(time * 0.23) * 0.035);
+    yaw = spec.yaw + userYaw + (still || drag ? 0 : Math.sin(time * 0.16) * spec.sway);
+    pitch = spec.pitch + userPitch + (still || drag ? 0 : Math.sin(time * 0.23) * 0.035);
 
-    // pull the camera back far enough that the whole vessel fits whatever the panel's shape
+    // pull the camera back far enough that the whole model fits whatever the panel's shape
     const fov = 0.62, aspect = width / height;
-    const distance = Math.max(5.05 / (Math.tan(fov / 2) * aspect), 2.5 / Math.tan(fov / 2)) + 0.5;
+    const distance = Math.max(spec.halfWidth / (Math.tan(fov / 2) * aspect), spec.halfHeight / Math.tan(fov / 2)) + 0.5;
     const viewProj = multiply(perspective(fov, aspect, 0.5, 80), translate(0, -0.05, -distance));
     const bob = still ? 0 : Math.sin(time * 0.7) * 0.05;
-    const model = multiply(translate(0, bob, 0), multiply(rotateX(pitch), multiply(rotateY(yaw), translate(-0.35, 0, 0))));
+    const model = multiply(translate(0, bob, 0), multiply(rotateX(pitch), multiply(rotateY(yaw), translate(spec.centre, 0, 0))));
     const eye = [0, 0.05, distance];
 
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
-    drawMesh(hullShader, meshes.hull, model, viewProj, eye, time);
-    drawMesh(hullShader, meshes.ring, multiply(model, rotateX(time * 0.22)), viewProj, eye, time);
-    // additive glow reads well on dark; on light it would wash out, so the exhaust is composited over instead
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, document.documentElement.dataset.theme === 'light' ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); gl.depthMask(false);
-    drawMesh(plumeShader, meshes.plume, model, viewProj, eye, time);
-    gl.depthMask(true);
+    for (const part of meshes.parts) drawMesh(hullShader, part, part.move ? multiply(model, part.move(time)) : model, viewProj, eye, time);
+    if (meshes.shadow) { // blended over whatever is behind the canvas, without hiding anything in the depth buffer
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      drawMesh(shadowShader, meshes.shadow, model, viewProj, eye, time);
+      gl.depthMask(true); gl.disable(gl.BLEND);
+    }
+    if (meshes.plume) {
+      // additive glow reads well on dark; on light it would wash out, so the exhaust is composited over instead
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, document.documentElement.dataset.theme === 'light' ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); gl.depthMask(false);
+      drawMesh(plumeShader, meshes.plume, model, viewProj, eye, time);
+      gl.depthMask(true);
+    }
 
     const clip = multiply(viewProj, model);
     pins.forEach((pin, i) => {
-      const [x, y, z] = ANCHORS[i];
+      const [x, y, z] = spec.anchors[i];
       const w = clip[3] * x + clip[7] * y + clip[11] * z + clip[15];
       const sx = ((clip[0] * x + clip[4] * y + clip[8] * z + clip[12]) / w * 0.5 + 0.5) * width;
       const sy = (0.5 - (clip[1] * x + clip[5] * y + clip[9] * z + clip[13]) / w * 0.5) * height;
@@ -424,7 +542,7 @@ export function createShip3D(container, { showcase = false } = {}) {
 
   canvas.addEventListener('pointerdown', (e) => {
     // start from the current swayed angle so grabbing the ship does not make it jump
-    userYaw = yaw - DEFAULT_YAW; userPitch = pitch - DEFAULT_PITCH;
+    userYaw = yaw - spec.yaw; userPitch = pitch - spec.pitch;
     drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -464,11 +582,11 @@ export function createShip3D(container, { showcase = false } = {}) {
     shown.forEach((s, i) => hotColor.set((STATUS_RGB[s.status] || STATUS_RGB.NOMINAL).map((v) => v * 0.9), i * 3));
     const bad = systems.filter((s) => s.status === 'CRITICAL' || s.status === 'DEGRADED').length;
     alertTarget = bad ? 1 : 0;
-    if (showcase) { canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', '3D view of the vessel. Arrow keys rotate.'); return request(); }
+    if (showcase) { canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `3D view of ${spec.name}. Arrow keys rotate.`); return request(); }
     summary.textContent = bad ? `${bad} of ${systems.length} systems failing` : `All ${systems.length} systems stable`;
     summary.classList.toggle('bad', bad > 0);
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', `3D view of the vessel. ${systems.map((s, i) => `${i + 1}, ${s.label}: ${s.status}`).join('; ')}. Arrow keys rotate.`);
+    canvas.setAttribute('aria-label', `3D view of ${spec.name}. ${systems.map((s, i) => `${i + 1}, ${s.label}: ${s.status}`).join('; ')}. Arrow keys rotate.`);
     request();
   }
 

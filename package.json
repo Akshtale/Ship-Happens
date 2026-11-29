@@ -5,6 +5,7 @@
   "license": "MIT",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test test/unit.test.js test/e2e.test.js"
+    "triage": "node connect/triage.js",
+    "test": "node --test --test-concurrency=1 test/unit.test.js test/connect.unit.test.js test/e2e.test.js test/connect.e2e.test.js"
   }
 }

@@ -32,6 +32,7 @@
   <div class="rail-space"></div>
   <button type="button" class="rail-item game-only" id="btnGuide" aria-pressed="true" title="Next-step guide"><span data-icon="compass"></span><span class="rail-label" id="guideLabel">Guide on</span></button>
   <button type="button" class="rail-item" id="btnSound" title="Sound"><span data-icon="soundOn" id="soundIcon"></span><span class="rail-label" id="soundLabel">Sound on</span></button>
+  <button type="button" class="rail-item" id="btnAbout" aria-haspopup="dialog" title="About"><span data-icon="info"></span><span class="rail-label">About</span></button>
   <button type="button" class="rail-item" id="btnHelp" aria-haspopup="dialog" title="Help"><span data-icon="help"></span><span class="rail-label">Help</span></button>
   <button type="button" class="rail-item" id="btnRail" aria-expanded="false" title="Expand sidebar"><span data-icon="rail"></span><span class="rail-label">Collapse</span></button>
 </nav>
@@ -79,6 +80,7 @@
       </details>
     </div>
     <p class="fine home-note">Real flags, segments and API calls on a self-hosted <b>Flagsmith</b>. An incident closes only when Flagsmith's own evaluations show everyone healthy.</p>
+    <p class="home-own"><a href="https://github.com/Akshtale/Ship-Happens/tree/main/connect#readme" target="_blank" rel="noopener noreferrer"><b>Use it on your own project</b><span>The same triage from the command line, for your website, backend or database. Read-only until you confirm.</span></a></p>
   </section>
 
   <ol class="how glass" aria-label="How Flagsmith resolves an incident">
@@ -102,7 +104,7 @@
 
     <section class="col-ship" id="panel-ship" role="tabpanel" aria-labelledby="tab-ship">
       <h2 class="stage-title" id="h-ship"><span data-lbl="systems">Vessel systems</span></h2>
-      <div id="vessel" class="vessel" data-layout="schematic">
+      <div id="vessel" class="vessel" data-layout="wide">
         <div id="ship"></div>
       </div>
       <div class="dock glass">
@@ -174,10 +176,12 @@
     <div class="dialog-kicker mono-caps">Flagsmith incident agent</div>
     <h2 id="agTitle">Investigating…</h2>
     <p class="fine">It reads from Flagsmith and proposes. It cannot change anything: you approve each change.</p>
+    <p class="fine" id="agSource" role="status"></p>
     <ol id="agSteps" class="agent-steps" aria-live="polite"></ol>
     <div id="agResult"></div>
     <div class="dialog-actions">
       <button class="btn ghost" id="agClose" type="button">Close</button>
+      <button class="btn ghost" id="agRules" type="button" hidden>Use the rule-based agent</button>
       <button class="btn primary" id="agReview" type="button" hidden>Review this change</button>
     </div>
   </div>
@@ -226,6 +230,61 @@
       <button class="btn ghost" id="pmCopy" type="button">Copy markdown</button>
       <button class="btn primary" id="pmClose" type="button">Close</button>
     </div>
+  </div>
+</dialog>
+
+<dialog id="dlgAbout" aria-labelledby="aboutTitle">
+  <div class="dialog-body wide about">
+    <header class="about-hero">
+      <img src="assets/brand/logo/app-icon.svg" alt="" width="64" height="64">
+      <div>
+        <h2 id="aboutTitle">Ship Happens</h2>
+        <p>Rehearse feature-flag incidents on self-hosted Flagsmith before one happens in production.</p>
+      </div>
+    </header>
+
+    <ol class="about-flow" aria-label="What you practise">
+      <li><span data-icon="inspect"></span>Diagnose</li>
+      <li><span data-icon="segments"></span>Target</li>
+      <li><span data-icon="shield"></span>Mitigate</li>
+      <li><span data-icon="pulse"></span>Verify</li>
+    </ol>
+
+    <div class="about-truth">
+      <section>
+        <h3><span data-icon="shield"></span>Real</h3>
+        <p>Flags, segments, identities, overrides and the experiment, in your own Flagsmith. An incident closes only when Flagsmith's evaluations show everyone healthy.</p>
+      </section>
+      <section>
+        <h3><span data-icon="flask"></span>Simulated</h3>
+        <p>The incidents, their users and the experiment's traffic. The agent can use your own model, and never applies a change by itself.</p>
+      </section>
+    </div>
+
+    <p class="fine"><b>For your own project:</b> <code>node connect/triage.js run my-incident.csv</code> investigates your own Flagsmith. See <a href="https://github.com/Akshtale/Ship-Happens/tree/main/connect#readme" target="_blank" rel="noopener noreferrer">the guide</a>.</p>
+
+    <h3 class="brief-sub">Built with</h3>
+    <ul class="about-tech">
+        <li><span data-icon="flag"></span><span><b>Flagsmith</b><small>Flags and experiments</small></span></li>
+        <li><span data-logo="ollama"></span><span><b>Ollama</b><small>Optional local model</small></span></li>
+        <li><span data-logo="docker"></span><span><b>Docker</b><small>One-command stack</small></span></li>
+        <li><span data-logo="postgresql"></span><span><b>PostgreSQL</b><small>Flagsmith’s data</small></span></li>
+        <li><span data-logo="nodedotjs"></span><span><b>Node.js</b><small>No npm packages</small></span></li>
+        <li><span data-logo="webgl"></span><span><b>WebGL</b><small>3D built in code</small></span></li>
+    </ul>
+
+    <section class="about-maker" aria-label="Made by">
+      <span class="about-avatar" aria-hidden="true">AT</span>
+      <div><b>Akash Tiwari</b><small>Built with AI coding assistance for the WeMakeDevs × Flagsmith “Toggle Wars” hackathon</small></div>
+    </section>
+    <nav class="about-links" aria-label="Links">
+      <a class="social" href="https://github.com/Akshtale" target="_blank" rel="noopener noreferrer"><span data-logo="github"></span><span><b>GitHub</b><small>Akshtale</small></span></a>
+      <a class="social" href="https://x.com/akshtale" target="_blank" rel="noopener noreferrer"><span data-logo="x"></span><span><b>X</b><small>@akshtale</small></span></a>
+      <a class="social" href="https://www.linkedin.com/in/akshtale" target="_blank" rel="noopener noreferrer"><span data-logo="linkedin"></span><span><b>LinkedIn</b><small>in/akshtale</small></span></a>
+      <a class="social" href="https://github.com/Akshtale/Ship-Happens" target="_blank" rel="noopener noreferrer"><span data-logo="github"></span><span><b>Source code</b><small>MIT licence</small></span></a>
+    </nav>
+
+    <div class="dialog-actions"><button class="btn primary" id="aboutClose" type="button">Close</button></div>
   </div>
 </dialog>
 

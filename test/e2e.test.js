@@ -2,6 +2,7 @@
 // Requires the stack to be running:  docker compose up -d   (bridge on :3000)
 const test = require('node:test');
 const assert = require('node:assert');
+const FLAGSMITH = process.env.FLAGSMITH_PUBLIC_URL || 'http://localhost:8000';
 const BASE = process.env.BRIDGE_URL || 'http://localhost:3000';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -359,7 +360,7 @@ for (const missionId of ['oxygen-crisis', 'checkout-meltdown']) {
     const file = require(`../missions/${missionId}.json`);
     for (const variant of [{ id: 'base', solution: file.solution }, ...file.variants]) {
       const before = (await api('POST', `/missions/${missionId}/start`, { variant: variant.id })).body;
-      const plan = (await api('POST', `/missions/${missionId}/agent`, {})).body;
+      const plan = (await api('POST', `/missions/${missionId}/agent`, { mode: 'rules' })).body; // deterministic; the model is measured by scripts/eval-agent.js
       assert.deepEqual(plan.proposal, { type: 'segment_override', ...variant.solution }, `${variant.id}: ${plan.reason}`);
       const untouched = (await api('GET', `/missions/${missionId}/state`)).body;
       assert.equal(untouched.affected, before.affected, 'investigating changes nothing');
@@ -371,3 +372,43 @@ for (const missionId of ['oxygen-crisis', 'checkout-meltdown']) {
     await api('POST', `/missions/${missionId}/reset`, {});
   });
 }
+
+test('the console lists applied segment overrides, and an existing override can be changed', async () => {
+  const id = 'oxygen-crisis';
+  await api('POST', `/missions/${id}/start`, {});
+  const change = async (enabled) => {
+    const ticket = (await api('POST', `/missions/${id}/proposals`, { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'deck-7', enabled })).body;
+    return api('POST', `/missions/${id}/actions`, { proposalId: ticket.proposalId });
+  };
+  const listed = async () => (await api('GET', `/missions/${id}/console`)).body.features.find((f) => f.name === 'oxygen_filter_v2').overrides.map((o) => [o.segment, o.enabled]);
+  assert.equal((await change(false)).status, 200);
+  assert.deepEqual(await listed(), [['deck-7', false]]);
+  const back = await change(true);
+  assert.equal(back.status, 200, JSON.stringify(back.body));
+  assert.deepEqual(await listed(), [['deck-7', true]]);
+  await api('POST', `/missions/${id}/reset`, {});
+  assert.deepEqual(await listed(), []);
+});
+
+test('a resolved incident is recorded on the flag in Flagsmith Feature Health, and a new run clears it', async () => {
+  const id = 'oxygen-crisis';
+  await api('POST', `/missions/${id}/start`, {});
+  const fix = { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false };
+  const ticket = (await api('POST', `/missions/${id}/proposals`, fix)).body;
+  const done = (await api('POST', `/missions/${id}/actions`, { proposalId: ticket.proposalId })).body;
+  assert.equal(done.state.status, 'resolved');
+  assert.deepEqual(done.state.result.markedUnhealthy, ['oxygen_filter_v2']);
+  assert.ok(done.state.log.some((l) => /Feature Health: oxygen_filter_v2 marked unhealthy/.test(l.text)));
+  const health = async () => {
+    const login = await (await fetch(`${FLAGSMITH}/api/v1/auth/login/`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: process.env.ADMIN_EMAIL || 'captain@ship.happens', password: process.env.ADMIN_PASSWORD || 'Str0ng-Passw0rd!' }) })).json();
+    const get = async (url) => { const data = await (await fetch(`${FLAGSMITH}/api/v1${url}`, { headers: { Authorization: `Token ${login.key}` } })).json(); return data.results || data; };
+    const org = (await get('/organisations/'))[0];
+    const project = (await get(`/projects/?organisation=${org.id}`)).find((p) => p.name === 'Ship Happens Training');
+    const environment = (await get(`/environments/?project=${project.id}`)).find((e) => e.name === id);
+    const flag = (await get(`/projects/${project.id}/features/?page_size=200`)).find((f) => f.name === 'oxygen_filter_v2');
+    return require('../server/feature-health').currentHealth(await get(`/projects/${project.id}/feature-health/events/`), environment.id).has(flag.id);
+  };
+  assert.equal(await health(), true, 'Flagsmith itself reports the flag unhealthy');
+  await api('POST', `/missions/${id}/start`, {});
+  assert.equal(await health(), false);
+});

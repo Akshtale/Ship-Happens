@@ -3,6 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 const { Flagsmith } = require('./flagsmith');
+const { BASE: FLAGSMITH_BASE } = require('./flagsmith');
+const { hookTarget, sendHealth, currentHealth } = require('./feature-health');
 const { HttpError } = require('./validate');
 
 // Self-hosted free plan allows ONE project, so every mission is an environment of one project.
@@ -159,6 +161,7 @@ class Engine {
 
     // reset to the "broken release" starting state
     await this.resetState(m);
+    await this.clearMarks(m, ctx);
     this.runs[m.id] = { status: 'ready', startedAt: null, resolvedAt: null, log: [], health: Object.fromEntries(m.systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, hintsUsed: 0, player: null, token: 'ready' };
     delete this.cache[m.id];
     return ctx;
@@ -247,12 +250,18 @@ class Engine {
     const m = this.active(mId); const c = this.use(mId);
     const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?page_size=200`)).results;
     const fsegs = [];
-    for (const f of m.features) fsegs.push(...(await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${c.featureIds[f.name]}`)).results);
+    const overrideStates = [];
+    for (const f of m.features) { // the override list does not say which flag it belongs to, so ask flag by flag
+      const id = c.featureIds[f.name];
+      const found = (await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${id}`)).results;
+      fsegs.push(...found);
+      if (found.length) overrideStates.push(...(await this.segmentStates(c, id)));
+    }
     const segs = (await this.fs.admin('GET', `/projects/${c.projectId}/segments/?page_size=200`)).results;
     const features = m.features.map((f) => {
       const id = c.featureIds[f.name];
       const base = states.find((s) => s.feature === id && !s.feature_segment && !s.identity);
-      const ov = states.filter((s) => s.feature === id && s.feature_segment).map((s) => {
+      const ov = overrideStates.filter((s) => s.feature === id).map((s) => {
         const fsg = fsegs.find((x) => x.id === s.feature_segment);
         return { segment: fsg ? fsg.segment_name : '?', enabled: s.enabled, priority: fsg ? fsg.priority : 0, featureSegmentId: s.feature_segment };
       });
@@ -267,6 +276,52 @@ class Engine {
   }
 
   // ---------- actions (every state change goes through Flagsmith's Admin API) ----------
+  /**
+   * The feature states behind segment overrides. Only this endpoint lists them: the environment's own
+   * /featurestates/ list leaves segment overrides out.
+   */
+  async segmentStates(c, featureId) {
+    const found = await this.fs.admin('GET', `/features/featurestates/?environment=${c.envId}&feature=${featureId}&page_size=200`);
+    return (found.results || found).filter((s) => s.feature_segment);
+  }
+
+  /** The project's Feature Health webhook, created the first time it is needed. */
+  async healthHook(c) {
+    const path = `/projects/${c.projectId}/feature-health/providers/`;
+    const listed = await this.fs.admin('GET', path);
+    const provider = (listed.results || listed).find((p) => p.name === 'Webhook') || (await this.fs.admin('POST', path, { name: 'Webhook' }));
+    return hookTarget(provider.webhook_url, FLAGSMITH_BASE);
+  }
+
+  /**
+   * The release is still broken for one group after the incident is closed, so say so on the flag itself: Flagsmith
+   * tags it unhealthy with the reason. Best effort: it never changes the outcome of the incident.
+   */
+  async markCause(m, c, run) {
+    const marked = [];
+    try {
+      const hook = await this.healthHook(c);
+      for (const failure of m.failures) {
+        await sendHealth(hook, { environment: m.id, feature: failure.feature, healthy: false, title: 'Incident mitigated, release still broken', text: failure.effect });
+        marked.push(failure.feature);
+        run.log.push({ t: Date.now(), kind: 'sys', text: `Flagsmith Feature Health: ${failure.feature} marked unhealthy, with the reason.` });
+      }
+    } catch (e) { console.warn(`Feature Health not updated: ${e.message}`); }
+    return marked;
+  }
+
+  /** A new run starts clean. Flagsmith is asked what is unhealthy, so marks left before a restart are cleared too. */
+  async clearMarks(m, c) {
+    try {
+      const events = await this.fs.admin('GET', `/projects/${c.projectId}/feature-health/events/`);
+      const sick = currentHealth(events.results || events, c.envId);
+      const names = m.features.map((f) => f.name).filter((name) => sick.has(c.featureIds[name]));
+      if (!names.length) return;
+      const hook = await this.healthHook(c);
+      for (const feature of names) await sendHealth(hook, { environment: m.id, feature, healthy: true, title: 'Scenario reset', text: 'The training incident was reset.' });
+    } catch (e) { console.warn(`Feature Health not cleared: ${e.message}`); }
+  }
+
   async apply(mId, a) {
     const m = this.active(mId); const c = this.use(mId); const run = this.runs[mId];
     if (!m.features.find((f) => f.name === a.feature)) throw new HttpError(400, 'Unknown feature');
@@ -291,9 +346,10 @@ class Engine {
         const created = await admin('POST', '/features/feature-segments/', { feature: fid, segment: sid, environment: c.envId, priority: 0 });
         fsgId = created.id; createdFsg = created.id;
       }
-      const states = (await admin('GET', `/environments/${c.envKey}/featurestates/?feature=${fid}`)).results;
-      const st = states.find((s) => s.feature_segment === fsgId);
-      if (st) await admin('PATCH', `/environments/${c.envKey}/featurestates/${st.id}/`, { enabled: !!a.enabled });
+      calls.push('GET /api/v1/features/featurestates/');
+      const st = (await this.segmentStates(c, fid)).find((s) => s.feature_segment === fsgId);
+      // this endpoint answers 500 unless the ids travel with the change
+      if (st) await admin('PATCH', `/features/featurestates/${st.id}/`, { enabled: !!a.enabled, feature: fid, environment: c.envId, feature_segment: fsgId });
       else {
         const f = m.features.find((x) => x.name === a.feature);
         await admin('POST', `/environments/${c.envKey}/featurestates/`, { feature: fid, environment: c.envId, feature_segment: fsgId, enabled: !!a.enabled, feature_state_value: { type: 'unicode', string_value: f.value || '' } });
@@ -335,7 +391,7 @@ class Engine {
     const fsegs = (await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${fid}`)).results;
     const fsg = fsegs.find((x) => x.segment === c.segmentIds[a.segment]);
     if (a.type === 'remove_override') return fsg ? 'not-applied' : 'applied';
-    const st = fsg && states.find((s) => s.feature_segment === fsg.id);
+    const st = fsg && (await this.segmentStates(c, fid)).find((s) => s.feature_segment === fsg.id);
     return st && st.enabled === !!a.enabled ? 'applied' : 'not-applied';
   }
 
@@ -344,6 +400,7 @@ class Engine {
     const run = this.runs[mId];
     const variant = pickVariant(this.missions[mId], requested, this.lastVariant[mId]);
     await this.resetState(this.missions[mId]);
+    await this.clearMarks(this.missions[mId], this.projects[mId]);
     this.lastVariant[mId] = variant;
     run.scenario = scenarioFor(this.missions[mId], (this.missions[mId].variants || []).find((v) => v.id === variant));
     Object.assign(run, { status: 'running', startedAt: Date.now(), resolvedAt: null, log: [{ t: Date.now(), kind: 'sys', text: 'Mission started. All changes are audited.' }], health: Object.fromEntries(this.missions[mId].systems.map((s) => [s.id, 100])), lastTick: Date.now(), result: null, actions: 0, hintsUsed: 0, player: player || null, token: Date.now() + ':' + Math.random() });
@@ -378,6 +435,8 @@ class Engine {
 
   async resolve(mId, snap, elapsed) {
     const m = this.active(mId); const run = this.runs[mId];
+    if (run.resolving === run.token) return; // a poll and the change that fixed it can both get here
+    const token = (run.resolving = run.token);
     // collateral: healthy crew who lost ANY mission benefit; unrelated: flags the mission never needed touched, per identity
     const lost = (x) => m.benefits.some((b) => !(x.flags[b.feature] && x.flags[b.feature].enabled));
     const collateral = snap.crew.filter((x) => !x.wouldFail && lost(x)).length;
@@ -385,8 +444,12 @@ class Engine {
     const unrelated = m.features.filter((f) => !touched.has(f.name)).reduce((n, f) => n + snap.crew.filter((x) => !!(x.flags[f.name] && x.flags[f.name].enabled) !== f.enabled).length, 0);
     const grade = collateral === 0 && unrelated === 0 ? 'S' : 'B';
     const score = Math.max(0, Math.round(1000 - collateral * 60 - unrelated * 20 - elapsed * 1.5 - Math.max(0, run.actions - 2) * 25 - run.hintsUsed * HINT_COST));
-    run.status = 'resolved'; run.resolvedAt = Date.now();
-    run.result = { grade, score, collateral, unrelated, elapsedSec: Math.round(elapsed), actions: run.actions, hints: run.hintsUsed, text: m.debrief[grade], verifiedByFlagsmith: true };
+    // record it on the flag BEFORE the incident reads as resolved, so the report never appears without it
+    const resolvedAt = Date.now();
+    const marked = await this.markCause(m, this.use(mId), run);
+    if (this.runs[mId] !== run || run.token !== token) return; // reset while Flagsmith was being written
+    run.status = 'resolved'; run.resolvedAt = resolvedAt;
+    run.result = { markedUnhealthy: marked, grade, score, collateral, unrelated, elapsedSec: Math.round(elapsed), actions: run.actions, hints: run.hintsUsed, text: m.debrief[grade], verifiedByFlagsmith: true };
     run.log.push({ t: Date.now(), kind: 'sys', text: `VERIFIED via Flagsmith: 0 crew affected, ${collateral} lost the upgrade needlessly${unrelated ? `, ${unrelated} unrelated flag evaluations changed` : ''}. Grade ${grade}.` });
   }
 

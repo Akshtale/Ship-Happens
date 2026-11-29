@@ -14,7 +14,7 @@ diagnose with identity evaluation, target with segments, mitigate with an overri
 ![npm dependencies: 0](https://img.shields.io/badge/npm_dependencies-0-0f766e)
 [![License: MIT](https://img.shields.io/badge/license-MIT-334155)](LICENSE)
 
-[▶ Demo video](docs/demo/ship-happens-demo.mp4) · [Quick start](#quick-start) · [How it uses Flagsmith](#how-it-uses-flagsmith) · [Hackathon tracks](#the-four-tracks) · [About](#about-the-author)
+[▶ Demo video](docs/demo/ship-happens-demo.mp4) · [Quick start](#quick-start) · [Use it on your own project](#use-it-on-your-own-project) · [How it uses Flagsmith](#how-it-uses-flagsmith) · [Hackathon tracks](#the-four-tracks) · [About](#about-the-author)
 
 <img src="docs/media/playthrough.gif" alt="A recorded run of The Oxygen Crisis: the overview with a 3D spaceship, the incident brief, comparing a failing and a healthy identity, approving a segment override, and the incident report" width="100%">
 
@@ -32,6 +32,25 @@ Flagsmith can do better: find out what each user actually gets, name the affecte
 
 > Built for the WeMakeDevs × Flagsmith *Toggle Wars* hackathon.
 
+**Two ways to use it:** rehearse on the built-in scenarios, or **run the same triage on your own Flagsmith** for your website, backend or database.
+
+## Use it on your own project
+
+Export who is failing and who is fine from your logs or database, and point the tool at your Flagsmith. It proposes one segment override and applies it only when you confirm.
+
+```bash
+cp connect/examples/triage.example.env triage.env          # your Flagsmith address and keys
+node --env-file=triage.env connect/triage.js check         # read-only; proves lookups store nothing
+node --env-file=triage.env connect/triage.js run my-incident.csv
+```
+
+- **Read-only by default.** Applying needs `--apply` and the environment name typed at a terminal. It respects change requests and writes an undo record.
+- **Any stack:** a [SQL export](connect/integrations/export-incident.sql), drop-in recorders for [Node.js](connect/integrations/collector.js) and [Python](connect/integrations/collector.py), or any CSV or JSON.
+- **Real segment rules:** nested ALL/ANY/NONE and the usual operators. The matcher agreed with a real Flagsmith in all 95 checks (19 segment setups, 5 users); what it cannot decide, such as percentage splits, it skips and says so.
+- **Honest about causes:** it checks who a change reaches, not that the flag is to blame. On 8 other incidents the model got 7 right and the rules 6; the tool warns when a suspect is unconfirmed.
+
+**Full guide, safety rules, measurements and limits: [`connect/README.md`](connect/README.md).** Tested against self-hosted Flagsmith 2.295.2; not against hosted Flagsmith.
+
 ## How it uses Flagsmith
 
 Nothing about an outcome is hard-coded. For every user, the app asks Flagsmith what flags they get, applies the scenario's failure rules to **what Flagsmith returned**, and closes the incident only when Flagsmith's own evaluations show everyone healthy.
@@ -44,9 +63,33 @@ Nothing about an outcome is hard-coded. For every user, the app asks Flagsmith w
 | Prove it and keep a way back | Re-evaluation; override removal | `POST /api/v1/identities/`; `DELETE /api/v1/features/feature-segments/{id}/` | Incident report, with the rollback command |
 | Isolate each scenario | One environment per scenario | Admin API | Flagsmith dashboard |
 | Test a product change | Multivariate flag, experimentation, events | `POST /api/v1/events` | [Experiment](#track-01-the-experiment) |
-| Let an agent do the legwork | Flagsmith CLI and API | `flagsmith eval`, `segment list`, `flag update` | [Agent](#track-02-the-incident-agent), [Skill](#track-04-the-agent-skill) |
+| Let an AI agent do the legwork | Flagsmith API and CLI as read-only tools | `flagsmith eval`, `segment list`, `flag update` | [Agent](#track-02-the-incident-agent), [Skill](#track-04-the-agent-skill) |
+
+| Keep the team informed after the fix | **Feature Health** | `POST /api/v1/feature-health/{secret}`; `GET …/feature-health/events/` | Incident report; the flag's **Health** tab in Flagsmith |
+| Ask "what changed?" and "what is already known to be broken?" | Flag change times, Feature Health, audit log where the plan shows it | `GET …/featurestates/`; `GET /api/v1/audit/` | [Tool for your own project](connect/README.md#what-flagsmith-already-knows) |
+| Look up real users without storing them | Transient identities | `POST /api/v1/identities/` with `"transient": true` | Tool for your own project |
 
 The **Flagsmith** tab in the control room lists the API calls that were actually made for each change.
+
+When Flagsmith verifies an incident is over, the app marks the faulty flag **unhealthy** with the reason, because the release is still broken for that group. A new run clears it.
+
+<img src="docs/screenshots/flagsmith-feature-health.png" alt="Flagsmith's own Health tab for oxygen_filter_v2, showing the unhealthy event Ship Happens recorded: incident mitigated, release still broken" width="100%">
+
+<details>
+<summary>Flagsmith features we looked at and do not use, and why</summary>
+
+From Flagsmith's documentation unless we say we tested it.
+
+| Feature | Why not |
+|---|---|
+| Change requests, scheduled flags | Documented as paid plans. The tool detects an environment that requires change requests and will not write around it |
+| Stale flag detection | Documented as paid plans |
+| Release pipelines | Documented as a closed beta |
+| Audit log as a main signal | On our free self-hosted instance the API returned no entries. The tool uses it when entries come back |
+| Official MCP server | A good fit for AI assistants; not integrated or tested here |
+| Feature Versioning writes | Needs a different write API; the tool stays read-only there |
+
+</details>
 
 ```mermaid
 flowchart LR
@@ -78,6 +121,10 @@ flowchart LR
 | **Control room, dark** | **Control room, light** |
 | <img src="docs/media/control-room-dark.jpg" alt="Control room in dark mode: feature flags, 3D ship, crew list and a trait comparison"> | <img src="docs/media/control-room-light.jpg" alt="Control room in light mode"> |
 
+**The same engine as an online store:** a 3D checkout pipeline (search, cart, payments, email).
+
+<img src="docs/media/checkout-dark.jpg" alt="The Checkout Meltdown: a 3D checkout pipeline with a search station, shopping cart, card terminal and envelope, above the customer list">
+
 ## Quick start
 
 Requires Docker with Compose. Nothing else: the app has **zero npm dependencies**.
@@ -93,10 +140,25 @@ The first start downloads the images and migrates Flagsmith; wait a minute or tw
 |---|---|
 | App | <http://localhost:3000> |
 | Flagsmith dashboard | <http://localhost:8000>: `captain@ship.happens` / `Str0ng-Passw0rd!` (demo only; override via `.env`, see [`.env.example`](.env.example)) |
-| Tests (needs the stack running, Node 22+) | `npm test`: 51 tests, 38 against live Flagsmith and 13 unit |
+| Tests (needs the stack running, Node 22+) | `npm test`: 67 tests, including live Flagsmith tests of the app and of the tool on a separate project |
 | Experiment data from simulated players | `node scripts/simulate-players.js 240`, then <http://localhost:3000/experiment.html> |
 
 Everything is bound to `127.0.0.1`. See [`SECURITY.md`](SECURITY.md).
+
+### Optional: let a local model run the agent
+
+The incident agent works without any model. To have one investigate, point it at any **OpenAI-compatible** server. With [Ollama](https://ollama.com):
+
+```bash
+ollama pull qwen3.5:4b                 # 3.3 GB; the model these results were measured with
+cat >> .env <<'EOF'
+AGENT_BASE_URL=http://host.docker.internal:11434/v1
+AGENT_MODEL=qwen3.5:4b
+EOF
+docker compose up -d
+```
+
+LM Studio, vLLM and hosted APIs use the same two settings, plus `AGENT_API_KEY` where needed (see [`.env.example`](.env.example)). The model must support tool calling. On Linux, Ollama must listen on an address the container can reach. A hosted API receives the scenario's identity traits and error texts, so use test data only.
 
 ## Using it
 
@@ -117,34 +179,49 @@ Or press **Ask the agent** and review what it proposes.
 
 Where a scenario has several causes, **a new run picks a different one** from last time, so the answer cannot be memorised. Reset replays the same one.
 
-Interface: a one-screen dashboard on desktop (tabs on a phone), collapsible rail and panels, light and dark themes, a 3D vessel drawn in plain WebGL with no libraries, and keyboard shortcuts (`A` agent, `H` hint, `[` `]` panels, `?` help). If you change nothing, a failing system reaches 0% when the timer ends.
+Interface: a one-screen dashboard on desktop (tabs on a phone), collapsible rail and panels, light and dark themes, 3D views (a vessel, and a checkout pipeline for the store) drawn in plain WebGL with no libraries: models built in code, reflections, bevelled edges and soft shadows, and keyboard shortcuts (`A` agent, `H` hint, `[` `]` panels, `?` help). If you change nothing, a failing system reaches 0% when the timer ends.
 
 ## The four tracks
 
 | Track | What to look at | Honest scope |
 |---|---|---|
 | **03 Build on open-source Flagsmith** | Self-hosted stack in one command, scenario engine you can extend with JSON, control room, tests, CI | One shared run per scenario; no sign-in. A local training tool |
-| **02 AI agents and feature flags** | [Incident agent](#track-02-the-incident-agent), in the app and the terminal | Deterministic, **not an LLM** |
+| **02 AI agents and feature flags** | [Incident agent](#track-02-the-incident-agent): your own model investigates through read-only Flagsmith tools, code checks the blast radius, a human approves. Also works on [your own project](#use-it-on-your-own-project) | Measured with one small local model on small incidents we wrote. Without a model it falls back to fixed rules |
 | **01 Test something real** | A real Flagsmith experiment with a hypothesis, a flag, event metrics and Flagsmith's own results | Traffic is **simulated**, with success rates set in a script |
 | **04 Flagsmith agent skills** | [`flagsmith-incident-triage`](skill/flagsmith-incident-triage/SKILL.md) | Tested on the scenarios here, local only |
 
 ### Track 02: the incident agent
 
-It saves the slow part of an incident: working out which group is affected and which of several recent releases explains it.
+It does the slow part of an incident: working out which group is affected and which of several recent releases explains it.
 
-1. Evaluates every identity and reads each error report.
-2. Reads the segment rules and finds one that matches **all** affected identities and **no** healthy ones.
-3. Narrows to flags that are on for every affected identity.
-4. Compares the error text with each flag's release note.
-5. Proposes one segment override with its evidence and confidence, **then stops**.
-
-You approve each change; the approval is single-use and bound to that exact change. If a change does not fix the incident, it asks you to approve the rollback and moves to the next suspect. If no segment isolates the affected users, or no release note explains the errors, **it proposes nothing**.
-
-```bash
-node scripts/incident-agent.js oxygen-crisis --start    # asks y/N before changing anything
+```mermaid
+flowchart LR
+  M[Model, any OpenAI-compatible server] -- read-only tool calls --> F[(Flagsmith evaluations,<br>segments, release notes)]
+  F --> M
+  M -- proposes one override --> G{Code check:<br>exactly the affected group?}
+  G -- no, with the reason --> M
+  G -- yes --> H([Human approves]) --> A[Apply, then verify in Flagsmith]
 ```
 
-Its decision function receives only what a responder can observe, never the scenario's answer ([`server/agent.js`](server/agent.js)). The tests run it on all six causes of the two timed scenarios: it proposes the targeted fix each time and changes nothing before approval. **Limits:** it matches words, so it depends on release notes that describe what a release needs; it handles one cause at a time; these scenarios are small and written by us, so that result does not show how it would do on your data.
+- **The model investigates.** It gets the identities, their traits and their error reports, and calls `list_segments`, `list_flags` and `evaluate_identity`. It ends with `propose_override` or `no_safe_change`.
+- **Code checks the proposal** before anyone sees it: the segment must match **all** affected identities and **no** healthy ones, and the flag must be on for all of them. A rejection goes back to the model with the reason. The check cannot tell whether that flag really causes the errors; applying and re-evaluating does.
+- **A human approves.** The model has no tool that writes. The approval is single-use and bound to that exact change. If the errors continue, the agent asks to roll back and tries the next suspect.
+- **It degrades safely.** After a few calls it is asked to decide. If the model is unreachable, too slow or still does not finish in 8 calls, a rule-based agent investigates instead, and the app says so. It matches segments exactly, then matches error words to release notes.
+
+```bash
+node scripts/incident-agent.js oxygen-crisis --start     # asks y/N before changing anything
+node scripts/incident-agent.js oxygen-crisis --start --rules
+node scripts/eval-agent.js --repeat 3                    # measures the agent; approves its own changes, local stack only
+```
+
+**Measured** with `qwen3.5:4b` on an NVIDIA RTX 2060 SUPER (8 GB). Each proposal was applied and judged by what Flagsmith then evaluated:
+
+| Final version, 3 rounds over all six causes of the two timed scenarios | Result |
+|---|---|
+| 18 incidents | **18 solved by the first proposal**, all graded as the targeted fix |
+| Average per incident | 5.3 model calls, about 7,400 tokens, 14 seconds |
+
+Read this with care. Earlier versions did worse: the first solved 5 of 6 with the model (the rules took over on the sixth), one version gave up on one cause in every round, and one run was graded "mitigated with collateral" for a reason we did not find. We changed the instructions and the turn limit after seeing failures, so these causes are not unseen test cases. Repeats at temperature 0 are not independent. The code check leaves the model little room on *which segment*, so its real judgement is *which flag*, and on [eight other incidents](connect/README.md#how-far-to-trust-the-suspect) it got one wrong. The first call after loading the model took about two minutes, so the app starts loading it when a scenario starts. Code: [`server/llm-agent.js`](server/llm-agent.js), [`server/agent.js`](server/agent.js). Neither sees the scenario's answer.
 
 ### Track 01: the experiment
 
@@ -209,9 +286,10 @@ Also optional: `order`, `practice`, `realWorld` and `takeaway`. See [`checkout-m
 - No npm runtime dependencies. Vendored fonts and pinned images are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 ```
-server/     Flagsmith client, scenario engine, incident agent, generator, experiment, approvals, HTTP
+connect/    the same triage for your own Flagsmith: CLI, segment matcher, recorders, SQL export
+server/     Flagsmith client, scenario engine, incident agent (model and rules), generator, experiment, approvals, HTTP
 missions/   scenarios
-public/     dashboard, 3D vessel, guide, icons, themes (ES modules, CSS, WebGL)
+public/     dashboard, 3D views, guide, icons, themes (ES modules, CSS, WebGL)
 skill/      the Agent Skill and its demo script
 scripts/    incident agent CLI, simulated players, checks, screenshot and demo video recorders
 docs/       demo video, images, Flagsmith screenshots, agent transcript
@@ -230,7 +308,7 @@ docs/       demo video, images, Flagsmith screenshots, agent transcript
 
 ## Known limitations
 
-A local training tool: no sign-in, one shared run per scenario, no hosted demo. "Approval" is a single-use ticket bound to one action, not proof of a person's identity. The blast-radius figure is a local estimate; Flagsmith decides the real outcome. The agent and the generator are deterministic, not language models. Experiment traffic is simulated. Tested in Microsoft Edge on Windows, including a phone-sized window, not on a physical phone or other browsers.
+The web app is a local training tool: no sign-in, one shared run per scenario, no hosted demo. Real projects use the [command-line tool](connect/README.md), which has [its own limits](connect/README.md#limits). "Approval" is a single-use ticket bound to one action, not proof of a person's identity. The blast-radius figure is a local estimate; Flagsmith decides the real outcome. The incident generator is template-driven. The agent uses a language model only if you configure one, and its results above come from one small model on small scenarios we wrote. Experiment traffic is simulated. Tested in Microsoft Edge on Windows, including a phone-sized window, not on a physical phone or other browsers.
 
 ## About the author
 

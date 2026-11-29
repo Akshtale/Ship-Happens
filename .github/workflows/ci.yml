@@ -15,7 +15,7 @@ jobs:
           node-version: 22
       - name: Syntax check
         run: |
-          for f in server/*.js public/js/*.js scripts/*.js test/*.js; do node --check "$f"; done
+          for f in server/*.js public/js/*.js scripts/*.js test/*.js connect/*.js connect/integrations/*.js; do node --check "$f"; done
       - name: Start the stack (Postgres + self-hosted Flagsmith + bridge)
         run: docker compose up -d --build
       - name: Wait for readiness

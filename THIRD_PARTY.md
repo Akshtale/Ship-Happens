@@ -12,6 +12,7 @@ The app has **zero npm runtime dependencies**. Vendored assets and base images (
 | `@flagsmith/cli` (skill demo only) | 2.0.0 | BSD-3-Clause | pinned in `skill/.../demo-run.sh` |
 
 Fonts are served from this origin, so the strict Content-Security-Policy (`default-src 'none'`) needs no external hosts.
-| SHIP HAPPENS brand kit (logos, marks, mission-system icons, vessel schematic, hero art; SVG only) | v1.0 | Project-owned (supplied with the project) | `public/assets/brand/` |
+| SHIP HAPPENS brand kit (logos, status marks, a few interface icons, hero art; SVG and ICO) | v1.0 | Project-owned (supplied with the project) | `public/assets/brand/` |
+| Logos in the About dialog (GitHub, X, LinkedIn, Ollama, Docker, PostgreSQL, Node.js, WebGL), from [Simple Icons](https://github.com/simple-icons/simple-icons) | 13.21.0 | CC0-1.0 for the icon files; the logos are trademarks of their owners, used only to name and link to them | `public/js/logos.js` |
 
 The interface icons in `public/js/icons.js` and the 3D vessel in `public/js/ship3d.js` are original and written for this project. The light and dark palettes in `public/css/tokens.css` are the project's own. No code from shadcn/ui, liquid-glass-js or Kubai Icons is included: the app has no React and no third-party UI or icon dependency. All kit SVGs were checked for scripts and external references before inclusion and are loaded via `<img>` or as static geometry.

@@ -7,6 +7,7 @@ const { Director } = require('./director');
 const { Experiment } = require('./experiment');
 const { Proposals } = require('./proposals');
 const { investigate } = require('./agent');
+const llm = require('./llm-agent');
 const { HttpError, isId, parseAction, str, int, hostName } = require('./validate');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -94,6 +95,10 @@ async function api(req, res, url) {
   if (write && !sameOrigin(req)) throw new HttpError(403, 'Cross-origin request refused');
   const body = write ? await readJson(req) : {};
 
+  if (url.pathname === '/api/agent' && req.method === 'GET') { // never returns the address or the key
+    const cfg = llm.config();
+    return send(res, 200, { model: cfg ? cfg.model : null });
+  }
   if (url.pathname === '/api/director/propose' && req.method === 'POST') return send(res, 200, director.propose(body.seed === undefined ? undefined : int(body.seed, 'seed', 0, 1e9)));
   if (url.pathname === '/api/director/approve' && req.method === 'POST') {
     if (typeof body.planId !== 'string' || !/^plan_[a-z0-9-]{1,40}$/.test(body.planId)) throw new HttpError(400, 'Invalid planId');
@@ -123,13 +128,14 @@ async function api(req, res, url) {
     if (verb === 'start' && m === 'POST') {
       const player = str(body.player, 'player', 40);
       const variant = body.variant === undefined ? undefined : str(body.variant, 'variant', 30);
+      llm.warm();
       return send(res, 200, await engine.start(id, player, variant));
     }
     if (verb === 'reset' && m === 'POST') { await engine.provision(engine.missions[id]); return send(res, 200, await engine.state(id)); }
     if (verb === 'hint' && m === 'POST') return send(res, 200, await engine.hint(id));
     if (verb === 'agent' && m === 'POST') { // read-only on Flagsmith: it proposes, a human approves through /proposals
       const exclude = Array.isArray(body.exclude) ? body.exclude.slice(0, 20).map((x) => str(x, 'exclude', 80)) : [];
-      return send(res, 200, await investigate(engine, id, exclude));
+      return send(res, 200, await investigate(engine, id, exclude, body.mode === 'rules' ? 'rules' : 'auto'));
     }
     if (verb === 'proposals' && m === 'POST') {
       if (engine.runs[id].status !== 'running') throw new HttpError(409, 'Mission is not running. Start it first.');

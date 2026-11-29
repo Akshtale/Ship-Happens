@@ -2,7 +2,8 @@ import { $, $$, api, esc, fmtTime, announce, toast, store, reducedMotion, setHtm
 import { beep, jingle, isMuted, setMuted } from './audio.js';
 import { startStars } from './stars.js';
 import { renderShip } from './ship.js';
-import { createShip3D } from './ship3d.js';
+import { createShip3D, has3d } from './ship3d.js';
+import { paintLogos } from './logos.js';
 import { renderSystems, renderCompare, renderCrew, renderInspector, renderLog, renderConsole, renderImpact, renderFlagsmith, cliFor, CAPABILITY, mark } from './views.js';
 import { createGuide } from './guide.js';
 import { startFx } from './fx.js';
@@ -67,7 +68,7 @@ async function showTitle() {
   stateVersion += 1;
   setView('home', 'Overview', 'Feature-flag incident response on self-hosted Flagsmith');
   guide.stop();
-  if (ship3d) { ship3d.destroy(); ship3d = null; }
+  dropVessel();
   showTitleShip();
   const box = $('#missions');
   for (;;) {
@@ -180,14 +181,16 @@ function onStatus() {
   }
 }
 
-/* the 3D viewport is mounted once and then only fed new status; other scenes, or no WebGL, use the flat diagrams */
-let ship3d = null, ship3dFailed = false;
+/* the 3D viewport is mounted once per scene and then only fed new status; without a model or WebGL, flat diagrams */
+let ship3d = null, ship3dScene = null, ship3dFailed = false;
+function dropVessel() { if (ship3d) { ship3d.destroy(); ship3d = null; } }
 function renderVessel(s) {
-  const wants3d = (s.mission.scene || 'space') === 'space' && !ship3dFailed;
-  if (wants3d && !ship3d) { ship3d = createShip3D($('#ship')); ship3dFailed = !ship3d; }
-  if (wants3d && ship3d) { $('#vessel').dataset.layout = 'viewport'; ship3d.update(s.systems); return; }
-  if (ship3d) { ship3d.destroy(); ship3d = null; }
-  const ship = renderShip(s.systems, s.mission.scene);
+  const scene = s.mission.scene || 'space';
+  const wants3d = !ship3dFailed && has3d(scene, s.systems.length);
+  if (ship3d && (!wants3d || ship3dScene !== scene)) dropVessel();
+  if (wants3d && !ship3d) { ship3d = createShip3D($('#ship'), { scene }); ship3dScene = scene; ship3dFailed = !ship3d; }
+  if (ship3d) { $('#vessel').dataset.layout = 'viewport'; ship3d.update(s.systems); return; }
+  const ship = renderShip(s.systems);
   $('#vessel').dataset.layout = ship.layout;
   setHtml($('#ship'), ship.html);
 }
@@ -249,7 +252,7 @@ $('#features').addEventListener('click', (e) => {
   propose({ type: 'segment_override', feature, segment, enabled: b.dataset.en === 'true' });
 });
 
-const dlg = { agent: $('#dlgAgent'), brief: $('#dlgBrief'), approve: $('#dlgApprove'), debrief: $('#dlgDebrief'), post: $('#dlgPost'), help: $('#dlgHelp') };
+const dlg = { agent: $('#dlgAgent'), brief: $('#dlgBrief'), approve: $('#dlgApprove'), debrief: $('#dlgDebrief'), post: $('#dlgPost'), help: $('#dlgHelp'), about: $('#dlgAbout') };
 
 async function propose(action, fromAgent = null) {
   if (state.snap.status !== 'running') return toast('The mission is not running.', 'error');
@@ -316,26 +319,54 @@ $('#apYes').onclick = async () => {
 };
 
 /* ---------------- the incident agent: investigate, propose, wait for the human, verify ---------------- */
-async function askAgent() {
+/* which investigator answered, in words a viewer can check */
+function sourceLine({ kind, model, turns, tokens, ms, fallback }) {
+  if (kind === 'model') return `Investigated by the model ${model}: ${turns} model calls, ${Number(tokens).toLocaleString()} tokens, ${(ms / 1000).toFixed(1)} s.`;
+  return fallback ? `The model was not used (${fallback}), so the rule-based agent investigated.` : 'Investigated by the rule-based agent (no model).';
+}
+let agentModel; // the configured model's name, or null; asked for on first use, when the server is certainly ready
+let agentRun = 0;
+async function askAgent(mode = 'auto') {
   if (!state.snap || state.snap.status !== 'running') return;
   state.agentPlan = null;
-  $('#agTitle').textContent = 'Investigating…'; $('#agSteps').innerHTML = ''; $('#agResult').innerHTML = ''; $('#agReview').hidden = true;
-  dlg.agent.showModal();
+  const ticket = ++agentRun, mission = state.mission;
+  if (agentModel === undefined) agentModel = await api('GET', '/agent').then((a) => a.model).catch(() => undefined);
+  const usingModel = agentModel && mode !== 'rules';
+  const stale = () => ticket !== agentRun || mission !== state.mission || !dlg.agent.open;
+  $('#agTitle').textContent = 'Investigating…'; $('#agSteps').innerHTML = ''; $('#agResult').innerHTML = ''; $('#agReview').hidden = true; $('#agRules').hidden = true;
+  if (!dlg.agent.open) dlg.agent.showModal();
+  const started = Date.now();
+  // the elapsed seconds sit outside the live region's first announcement, so a screen reader is not told every second
+  const waiting = () => { $('#agSource').textContent = usingModel ? `${agentModel} is reading from Flagsmith… ${Math.round((Date.now() - started) / 1000)} s. A local model can take a couple of minutes the first time.` : ''; };
+  waiting();
+  const clock = setInterval(waiting, 1000);
   try {
-    const plan = await api('POST', `/missions/${state.mission}/agent`, { exclude: state.agentTried });
+    const plan = await api('POST', `/missions/${mission}/agent`, { exclude: state.agentTried, mode });
+    clearInterval(clock);
+    if (stale()) return;
+    $('#agSource').textContent = sourceLine(plan.source);
+    $('#agRules').hidden = plan.source.kind !== 'model';
     for (const step of plan.steps) {
-      if (!dlg.agent.open) return;
+      if (stale()) return;
       $('#agSteps').insertAdjacentHTML('beforeend', `<li><b>${esc(step.capability)}</b><p>${esc(step.finding)}</p><code>${esc(step.call)}</code></li>`);
       if (!reducedMotion()) await new Promise((r) => setTimeout(r, 550));
     }
     if (!plan.proposal) { $('#agTitle').textContent = 'No safe change to propose'; $('#agResult').innerHTML = `<p>${esc(plan.reason)}</p>`; return; }
     state.agentPlan = plan;
     $('#agTitle').textContent = 'Proposed mitigation';
-    $('#agResult').innerHTML = `<div class="agent-proposal"><span class="tag confidence ${esc(plan.confidence)}">${esc(plan.confidence)} confidence</span><p>${esc(plan.reason)}</p><code class="block-code">${esc(cliFor(plan.proposal))}</code></div>`;
+    const label = plan.source.kind === 'model'
+      ? '<span class="tag">Blast radius checked by code</span><p class="fine">The model’s own reason, which code cannot check:</p>'
+      : `<span class="tag confidence ${esc(plan.confidence)}">${esc(plan.confidence)} confidence</span>`;
+    $('#agResult').innerHTML = `<div class="agent-proposal">${label}<p>${esc(plan.reason)}</p><code class="block-code">${esc(cliFor(plan.proposal))}</code></div>`;
     $('#agReview').hidden = false; $('#agReview').focus();
-  } catch (e) { $('#agTitle').textContent = 'The agent could not finish'; $('#agResult').innerHTML = `<p role="alert">${esc(e.message)}</p>`; }
+  } catch (e) {
+    if (stale()) return;
+    $('#agSource').textContent = '';
+    $('#agTitle').textContent = 'The agent could not finish'; $('#agResult').innerHTML = `<p role="alert">${esc(e.message)}</p>`;
+  } finally { clearInterval(clock); }
 }
-$('#btnAgent').onclick = askAgent;
+$('#btnAgent').onclick = () => askAgent();
+$('#agRules').onclick = () => askAgent('rules');
 $('#agClose').onclick = () => dlg.agent.close();
 $('#agReview').onclick = () => {
   const plan = state.agentPlan; if (!plan) return;
@@ -364,6 +395,7 @@ function showDebrief() {
     ? [['Time to mitigate', fmtTime(r.elapsedSec)], ['Changes', r.actions], ['Unaffected users who lost the feature', r.collateral], ['Hints', r.hints]].map(([k, v]) => `<div class="stat"><label>${k}</label><output>${v}</output></div>`).join('')
     : `<div class="stat"><label>Still affected</label><output>${r.affected}</output></div>`;
   $('#dbVerify').innerHTML = r.verifiedByFlagsmith ? `${mark('verified', 'lg')}Verified by re-evaluating every identity against Flagsmith.` : `${mark('warning', 'lg')}Compare the traits the affected identities share.`;
+  if (r.markedUnhealthy && r.markedUnhealthy.length) $('#dbLesson').insertAdjacentHTML('beforeend', `<h3>Recorded in Flagsmith</h3><p><code>${esc(r.markedUnhealthy.join(', '))}</code> is now marked <b>unhealthy</b> in Flagsmith Feature Health, with the reason, so the team sees that the release still needs a fix.</p>`);
   if (state.agentUsed) $('#dbLesson').insertAdjacentHTML('afterbegin', '<p class="agent-note">The incident agent proposed the change. You approved it.</p>');
   else if (s.status === 'resolved' && best(state.mission) !== 'S') store.set('sh_best_' + state.mission, r.grade);
   $('#dbNext').textContent = s.status === 'failed' ? 'All scenarios' : nextMission() ? 'Next scenario' : 'All scenarios';
@@ -429,6 +461,9 @@ $('#btnReset').onclick = async () => {
   await api('POST', `/missions/${state.mission}/reset`, {}); enter(state.mission, 'same'); // restart the same incident
 };
 $('#btnMenu').onclick = showTitle;
+paintLogos(dlg.about);
+$('#btnAbout').onclick = () => dlg.about.showModal();
+$('#aboutClose').onclick = () => dlg.about.close();
 $('#btnHelp').onclick = () => dlg.help.showModal();
 $('#helpClose').onclick = () => dlg.help.close();
 $('#btnHint').onclick = async () => {
