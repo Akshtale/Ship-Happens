@@ -162,7 +162,9 @@ LM Studio, vLLM and hosted APIs use the same two settings, plus `AGENT_API_KEY` 
 
 ## Using it
 
-Start with the **walkthrough** (untimed, with a next-step guide).
+Start with the **walkthrough** (untimed, with a next-step guide). The **Flight Manual** (side bar, or `?`) is the in-app help, laid out as a ship's operating handbook: checklists, non-normal procedures and warnings.
+
+<img src="docs/media/flight-manual.jpg" alt="The in-app Flight Manual: a two-page handbook spread with a drawing of the vessel and a table of contents, with chapter tabs on the edge">
 
 1. **Diagnose:** open someone failing and someone healthy. The differing traits are highlighted.
 2. **Target:** find the segment whose rule matches only the failing users.
@@ -179,7 +181,7 @@ Or press **Ask the agent** and review what it proposes.
 
 Where a scenario has several causes, **a new run picks a different one** from last time, so the answer cannot be memorised. Reset replays the same one.
 
-Interface: a one-screen dashboard on desktop (tabs on a phone), collapsible rail and panels, light and dark themes, 3D views (a vessel, and a checkout pipeline for the store) drawn in plain WebGL with no libraries: models built in code, reflections, bevelled edges and soft shadows, and keyboard shortcuts (`A` agent, `H` hint, `[` `]` panels, `?` help). If you change nothing, a failing system reaches 0% when the timer ends.
+Interface: a one-screen dashboard on desktop (tabs on a phone), collapsible rail and panels, light and dark themes, 3D views (a vessel, and a checkout pipeline for the store) drawn in plain WebGL with no libraries: models built in code, reflections, bevelled edges and soft shadows, and keyboard shortcuts (`A` agent, `H` hint, `[` `]` panels, `?` flight manual). If you change nothing, a failing system reaches 0% when the timer ends.
 
 ## The four tracks
 
@@ -250,20 +252,22 @@ More: [experiment list](docs/screenshots/1-experiments-list.png), [multivariate 
 
 **Safety:** it refuses to apply in production, checks for an override it would overwrite, never edits segment rules, treats one approval as covering one command, and proposes nothing when the evidence does not isolate a cause. The CLI refuses non-interactive writes without `--yes`, which the skill adds only after approval.
 
-**Measured run** (Claude Code subagent that could read only the skill, investigation up to the approval gate; the total includes the agent's own setup and reading the skill):
+**Measured run of the current version**, from a bare incident report to a verified fix ([full record](docs/agent-run/run-2026-11-29.md)):
 
-| Version of the skill | Total tokens | CLI calls | Result |
+| Stage | Who | CLI calls | Total tokens |
 |---|---|---|---|
-| current | 43,592 | 6 | correct proposal, stopped for approval, nothing changed |
-| previous | 44,778 | 5 | correct proposal, but had to guess which segment to open |
+| Find the flag and segment, propose, stop | Claude Code subagent that could read only the skill | 7 | 43,966 (includes the agent's setup and reading the skill) |
+| Apply after the engineer's explicit yes, verify | The session the engineer talks to | 4 | not separately measurable |
+
+Result: incident resolved, and the training app's own check found no unaffected user who lost the feature. One run on one of our scenarios. A run with the previous wording needed 15 calls and 47,865 tokens to reach the proposal, which led to the added "find the feature" step; the two runs are not a controlled comparison.
 
 ```bash
 # CLI credentials are minted inside the container (never served over HTTP) and rotate on each call
 AUTO_APPROVE=1 skill/flagsmith-incident-triage/scripts/demo-run.sh
-# scripted full workflow: 7 CLI calls, about 1,100 characters of CLI output, incident resolved
+# scripted full workflow: 7 CLI calls, 1,100 to 1,400 characters of CLI output, incident resolved
 ```
 
-An earlier full run with a human approval, apply, verify and rollback is recorded in [`docs/agent-run/transcript.md`](docs/agent-run/transcript.md) (made with the previous version of the skill; its tokens were not measured).
+An older full run, including a rollback, made with an earlier version of the skill, is in [`docs/agent-run/transcript.md`](docs/agent-run/transcript.md).
 
 ## Add your own scenario
 

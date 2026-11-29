@@ -4,6 +4,7 @@ import { startStars } from './stars.js';
 import { renderShip } from './ship.js';
 import { createShip3D, has3d } from './ship3d.js';
 import { paintLogos } from './logos.js';
+import { startManual, openManual } from './manual.js';
 import { renderSystems, renderCompare, renderCrew, renderInspector, renderLog, renderConsole, renderImpact, renderFlagsmith, cliFor, CAPABILITY, mark } from './views.js';
 import { createGuide } from './guide.js';
 import { startFx } from './fx.js';
@@ -464,7 +465,8 @@ $('#btnMenu').onclick = showTitle;
 paintLogos(dlg.about);
 $('#btnAbout').onclick = () => dlg.about.showModal();
 $('#aboutClose').onclick = () => dlg.about.close();
-$('#btnHelp').onclick = () => dlg.help.showModal();
+startManual();
+$('#btnHelp').onclick = openManual;
 $('#helpClose').onclick = () => dlg.help.close();
 $('#btnHint').onclick = async () => {
   try { const h = await api('POST', `/missions/${state.mission}/hint`, {}); if (h.hint) toast('Hint: ' + h.hint); await refresh(); } catch (e) { toast(e.message, 'error'); }
@@ -502,7 +504,7 @@ $$('.tabbar button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
   if (e.key === 'm' || e.key === 'M') return $('#btnSound').click();
-  if (e.key === '?') return dlg.help.showModal();
+  if (e.key === '?') return openManual();
   if ($('#game').hidden) return;
   if ((e.key === 'a' || e.key === 'A') && !$('#btnAgent').disabled) return askAgent();
   if (e.key === 'h' || e.key === 'H') { if (!$('#btnHint').disabled) $('#btnHint').click(); }
