@@ -11,7 +11,7 @@ const { investigate } = require('./agent');
 const llm = require('./llm-agent');
 const { Models } = require('./models');
 const shippy = require('./shippy');
-const { HttpError, isId, parseAction, str, int, hostName } = require('./validate');
+const { HttpError, isId, parseAction, str, int, hostName, sameOrigin } = require('./validate');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -83,25 +83,17 @@ function readJson(req) {
 
 // DNS-rebinding guard. A page on evil.example can be re-pointed at 127.0.0.1 and then talks to this server as
 // "same-origin", with Origin and Host both naming evil.example. Only loopback names (plus ALLOWED_HOSTS) are served.
-const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '::1', ...(process.env.ALLOWED_HOSTS || '').split(',').map(hostName).filter(Boolean)]);
+const NAMED_HOSTS = new Set((process.env.ALLOWED_HOSTS || '').split(',').map(hostName).filter(Boolean));
+const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '::1', ...NAMED_HOSTS]);
 function hostAllowed(req) { return ALLOWED_HOSTS.has(hostName(req.headers.host)); }
-
-// Cross-site request forgery guard for writes: Origin (when present) must match Host, and fetch-metadata must say
-// the request came from our own pages (or from a non-browser client, which sends none).
-function sameOrigin(req) {
-  const site = req.headers['sec-fetch-site'];
-  if (site && site !== 'same-origin' && site !== 'none') return false;
-  const origin = req.headers.origin;
-  if (!origin) return true; // curl, tests, server-to-server
-  try { return new URL(origin).host === req.headers.host; } catch { return false; }
-}
+const guard = (req) => sameOrigin(req, NAMED_HOSTS);
 
 async function api(req, res, url) {
   if (url.pathname === '/api/health') return send(res, 200, { ready, initError: initError ? 'Flagsmith provisioning failed — see bridge logs' : null });
   if (!ready) return send(res, 503, { error: 'Flagsmith is still booting' });
 
   const write = req.method !== 'GET';
-  if (write && !sameOrigin(req)) throw new HttpError(403, 'Cross-origin request refused');
+  if (write && !guard(req)) throw new HttpError(403, 'Cross-origin request refused');
   const body = write ? await readJson(req) : {};
 
   if (url.pathname === '/api/config' && req.method === 'GET') return send(res, 200, { dashboardUrl: DASHBOARD_URL });

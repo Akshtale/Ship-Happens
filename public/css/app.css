@@ -220,6 +220,8 @@ select option { background: var(--solid); color: var(--foreground); }
 .viewport3d canvas:focus-visible { outline-offset: -4px; }
 .viewport3d.showcase .vp-tag, .viewport3d.showcase .pins { display: none; }
 .viewport3d.showcase::before { content: none; }
+.viewport3d.paused .pins { display: none; }
+.viewport3d.paused::after { content: "3D view paused: the graphics device was reset. Everything else still works."; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(34ch, 86%); text-align: center; color: var(--muted-foreground); }
 .home-ship::after { content: ""; position: absolute; z-index: -1; left: 16%; right: 16%; bottom: 0; height: 26%; border-radius: 50%; background: radial-gradient(closest-side, var(--stage-glow), transparent); }
 .pins { position: absolute; inset: 0; pointer-events: none; }
 .pin { position: absolute; top: 0; left: 0; width: 0; height: 0; --tone: var(--ok); }

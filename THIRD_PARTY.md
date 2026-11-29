@@ -17,3 +17,13 @@ The app has **zero npm runtime dependencies**. Vendored assets and base images (
 Fonts are served from this origin, so the strict Content-Security-Policy (`default-src 'none'`) needs no external hosts.
 
 The interface icons in `public/js/icons.js` and the 3D vessel in `public/js/ship3d.js` are original and written for this project. The light and dark palettes in `public/css/tokens.css` are the project's own. No code from shadcn/ui, liquid-glass-js or Kubai Icons is included: the app has no React and no third-party UI or icon dependency. All kit SVGs were checked for scripts and external references before inclusion and are loaded via `<img>` or as static geometry.
+
+## Used only to make the demo video
+
+Not part of the app and not in this repository. The scripts in `scripts/trailer/` expect them to be installed separately.
+
+| Tool | License | Used for |
+|---|---|---|
+| [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) speech model, run with [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) 0.4.9 | Model Apache-2.0; runner MIT | The three synthetic narration voices |
+| NumPy, soundfile | BSD-3-Clause | All sound effects and music are synthesized by `scripts/trailer/sound.py`; no samples or stock audio |
+| FFmpeg, Playwright | LGPL/GPL (build-dependent); Apache-2.0 | Editing and screen recording |

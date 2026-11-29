@@ -164,6 +164,119 @@ test('existing overrides: ours takes priority over another matching segment, and
   await admin('DELETE', `/features/feature-segments/${own}/`);
 });
 
+/** new_checkout, helpers to add another team's override to it, and to read what it has. */
+async function checkout() {
+  const flag = (await client.all(`/projects/${project.id}/features/`)).find((f) => f.name === 'new_checkout');
+  const ids = Object.fromEntries((await client.all(`/projects/${project.id}/segments/`)).map((s) => [s.name, s.id]));
+  const overrides = () => client.all(`/features/feature-segments/?environment=${environment.id}&feature=${flag.id}`);
+  const states = () => client.all(`/features/featurestates/?environment=${environment.id}&feature=${flag.id}`);
+  const add = async (segmentId) => {
+    const made = await admin('POST', '/features/feature-segments/', { feature: flag.id, segment: segmentId, environment: environment.id });
+    await admin('POST', `/environments/${environment.api_key}/featurestates/`, { feature: flag.id, environment: environment.id, feature_segment: made.id, enabled: true, feature_state_value: { type: 'unicode', string_value: 'v2' } });
+    return made.id;
+  };
+  const remove = (id) => admin('DELETE', `/features/feature-segments/${id}/`);
+  const order = async () => (await overrides()).sort((a, b) => a.priority - b.priority).map((o) => [o.segment, o.priority]);
+  return { flag, ids, overrides, states, add, remove, order };
+}
+
+test('drift: a change made while the approval prompt is open stops the change, and nothing is written', async () => {
+  const { ids, overrides, add, remove } = await checkout();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-drift-'));
+  const file = path.join(dir, 'incident.csv');
+  const records = path.join(dir, 'records');
+  fs.writeFileSync(file, REPORT);
+  let theirs, during;
+  try {
+    const result = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [path.join(__dirname, '..', 'connect', 'triage.js'), 'run', file, '--apply', '--records', records], { env: { ...process.env, AGENT_BASE_URL: '', AGENT_MODEL: '', ...env, TRIAGE_ALLOW_PIPED_APPROVAL: '1', FLAGSMITH_HEALTH_WEBHOOK_URL: '' }, cwd: os.tmpdir() });
+      let out = '';
+      const read = (d) => {
+        out += d;
+        if (during || !out.includes('to apply: ')) return;
+        during = (async () => { theirs = await add(ids.germany); child.stdin.end('staging\n'); })().catch((e) => { child.kill(); reject(e); });
+      };
+      child.stdout.on('data', read);
+      child.stderr.on('data', read);
+      child.on('close', (code) => resolve({ code, out }));
+    });
+    assert.equal(result.code, 1, result.out);
+    assert.match(result.out, /nothing was written\. Changed since the proposal: .*segment overrides of "new_checkout".*germany on/);
+    assert.deepEqual((await overrides()).map((o) => o.id), [theirs], 'only the other override exists');
+    assert.deepEqual(fs.readdirSync(records), [], 'no record, because nothing was attempted');
+  } finally {
+    if (theirs) await remove(theirs);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rollback conflict: a later change is not undone without --force; a pending record is recognised', async () => {
+  const { flag, overrides, states } = await checkout();
+  const report = parseReport(REPORT, 'csv');
+  const facts = await core.gather(client, report);
+  const { proposal } = await core.investigate(facts, {});
+  const { basis } = await core.readBasis(client, facts, proposal);
+  assert.deepEqual(core.diffBasis(core.investigatedBasis(facts, proposal), basis, proposal, facts), [], 'two reads of an unchanged project agree');
+  let pending;
+  const record = await core.apply(client, facts.environment, proposal, { facts, expect: basis, onPlan: (plan) => { pending = plan; } });
+  assert.equal(record.status, 'applied');
+  // the value is compared across two endpoints for a pending record, which has no stored value of its own
+  assert.equal((await core.inspectRollback(client, pending)).action, 'undo');
+  assert.equal((await core.inspectRollback(client, record)).action, 'undo');
+
+  const state = (await states()).find((s) => s.feature_segment === record.featureSegmentId);
+  await admin('PATCH', `/features/featurestates/${state.id}/`, { enabled: true, feature: flag.id, environment: environment.id, feature_segment: record.featureSegmentId });
+  await assert.rejects(core.rollback(client, record), /changed after it was applied: it is on, not off/);
+  await assert.rejects(core.rollback(client, pending), /not what this tool would have made/);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-conflict-'));
+  const saved = path.join(dir, 'record.json');
+  fs.writeFileSync(saved, JSON.stringify(record));
+  const extra = { TRIAGE_ALLOW_PIPED_APPROVAL: '1' };
+  try {
+    const refused = await cli(['rollback', saved], { input: 'staging\n', extra });
+    assert.equal(refused.code, 1, refused.out);
+    assert.match(refused.out, /add --force/);
+    const unconfirmed = await cli(['rollback', saved, '--force'], { input: 'yes\n', extra });
+    assert.match(unconfirmed.out, /--force will DELETE override/);
+    assert.match(unconfirmed.out, /Not confirmed/);
+    assert.equal((await overrides()).length, 1);
+    const forced = await cli(['rollback', saved, '--force'], { input: 'staging\n', extra });
+    assert.equal(forced.code, 0, forced.out);
+    assert.equal((await overrides()).length, 0);
+    const again = await cli(['rollback', saved], { input: '', extra });
+    assert.equal(again.code, 0, again.out);
+    assert.match(again.out, /already gone/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('priorities: rollback puts the other overrides back, but leaves a newer arrangement alone', async () => {
+  const { ids, overrides, add, remove, order } = await checkout();
+  const us = await segment('usa', all(c('country', 'EQUAL', 'us')));
+  const jp = await segment('japan', all(c('country', 'EQUAL', 'jp')));
+  await add(ids.germany);
+  await add(us.id);
+  try {
+    const before = await order();
+    const facts = await core.gather(client, parseReport(REPORT, 'csv'));
+    const { proposal } = await core.investigate(facts, {});
+    let record = await core.apply(client, facts.environment, proposal);
+    assert.deepEqual((await order()).map(([id]) => id), [proposal.segmentId, ...before.map(([id]) => id)]);
+    assert.deepEqual(await core.rollback(client, record), { undone: true, notes: [] });
+    assert.deepEqual(await order(), before);
+
+    record = await core.apply(client, facts.environment, proposal);
+    await add(jp.id);
+    const result = await core.rollback(client, record);
+    assert.equal(result.undone, true);
+    assert.match(result.notes[0], /not restored, because overrides were added since/);
+    assert.deepEqual((await order()).map(([id]) => id), [...before.map(([id]) => id), jp.id]);
+  } finally {
+    for (const o of await overrides()) await remove(o.id);
+    for (const s of [us, jp]) await admin('DELETE', `/projects/${project.id}/segments/${s.id}/`);
+  }
+});
+
 test('what Flagsmith knows: change times, and Feature Health read as evidence and written after a fix', async () => {
   const features = await client.all(`/projects/${project.id}/features/`);
   const flag = features.find((f) => f.name === 'new_checkout');

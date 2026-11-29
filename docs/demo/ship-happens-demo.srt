@@ -1,0 +1,156 @@
+1
+00:00:00,350 --> 00:00:02,849
+Five crew members are losing oxygen.
+
+2
+00:00:05,350 --> 00:00:06,996
+Good news: we can save them.
+
+3
+00:00:06,996 --> 00:00:10,170
+Bad news: we could ruin the feature for everyone else.
+
+4
+00:00:13,350 --> 00:00:14,869
+Ship Happens. Break it here.
+
+5
+00:00:14,869 --> 00:00:15,846
+Not in production.
+
+6
+00:00:18,350 --> 00:00:22,471
+It's an incident-response simulator powered by real, self-hosted
+
+7
+00:00:22,471 --> 00:00:24,854
+Flagsmith. The ship isn't a cutscene.
+
+8
+00:00:24,854 --> 00:00:27,365
+It's driven by actual flag evaluations.
+
+9
+00:00:29,350 --> 00:00:31,481
+The flag is on for both crew members.
+
+10
+00:00:31,481 --> 00:00:33,036
+Their traits are different.
+
+11
+00:00:33,036 --> 00:00:35,339
+The new regulator breaks older firmware.
+
+12
+00:00:35,339 --> 00:00:37,067
+That's who we need to protect.
+
+13
+00:00:40,350 --> 00:00:43,189
+The legacy-suits segment describes that exact group.
+
+14
+00:00:43,189 --> 00:00:45,373
+So we don't roll back the whole release.
+
+15
+00:00:45,373 --> 00:00:47,339
+We target the group that needs help.
+
+16
+00:00:49,350 --> 00:00:53,088
+We propose a segment override, preview the estimated impact,
+
+17
+00:00:53,088 --> 00:00:54,833
+and review the exact change.
+
+18
+00:00:54,833 --> 00:00:57,325
+Nothing is applied until it's confirmed.
+
+19
+00:00:59,350 --> 00:01:01,053
+Authorization received.
+
+20
+00:01:01,503 --> 00:01:05,186
+Flagsmith now serves the risky feature off to those five, and
+
+21
+00:01:05,186 --> 00:01:06,998
+on to everyone else. Verified.
+
+22
+00:01:11,350 --> 00:01:13,599
+Here's the same override in Flagsmith.
+
+23
+00:01:13,599 --> 00:01:17,445
+The incident is contained. And Flagsmith's feature health records
+
+24
+00:01:17,445 --> 00:01:19,576
+that the release still needs fixing.
+
+25
+00:01:21,350 --> 00:01:25,397
+Now change the world. A checkout release breaks old app versions.
+
+26
+00:01:25,397 --> 00:01:28,759
+Same engine, different scenario, configured with JSON.
+
+27
+00:01:31,350 --> 00:01:35,138
+An optional local model investigates with read-only tools.
+
+28
+00:01:35,138 --> 00:01:37,293
+Code checks the proposed segment.
+
+29
+00:01:37,293 --> 00:01:39,318
+A human decides whether to act.
+
+30
+00:01:39,318 --> 00:01:41,799
+The agent never receives a write tool.
+
+31
+00:01:44,350 --> 00:01:46,123
+It's useful beyond the game.
+
+32
+00:01:46,123 --> 00:01:50,050
+Our command-line tool triages a report from your own Flagsmith
+
+33
+00:01:50,050 --> 00:01:53,089
+project, read-only until you explicitly confirm.
+
+34
+00:01:54,350 --> 00:01:56,819
+We also ran a Flagsmith A/B experiment.
+
+35
+00:01:56,819 --> 00:02:00,682
+The traffic was simulated. The assignment, events and results
+
+36
+00:02:00,682 --> 00:02:01,252
+are real.
+
+37
+00:02:03,350 --> 00:02:07,503
+And a reusable agent skill takes a coding agent from diagnosis,
+
+38
+00:02:07,503 --> 00:02:10,469
+through human approval, to verified recovery.
+
+39
+00:02:11,350 --> 00:02:13,133
+Next shift in seven minutes.
+

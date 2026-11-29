@@ -43,4 +43,18 @@ const hostName = (raw) => {
   return (h.startsWith('[') ? h.slice(1, h.indexOf(']')) : h.split(':')[0]).replace(/\.$/, '');
 };
 
-module.exports = { HttpError, isId, str, int, parseAction, hostName };
+// Cross-site request forgery guard for writes: fetch-metadata must say the request came from our own pages (or from a
+// non-browser client, which sends none), and Origin, when present, must match Host. A proxy such as GitHub Codespaces
+// may hand over a different Host than the page's address, so an Origin the operator named in ALLOWED_HOSTS also counts.
+function sameOrigin(req, namedHosts = new Set()) {
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') return false;
+  const { origin } = req.headers;
+  if (!origin) return true; // curl, tests, server-to-server
+  try {
+    const { host } = new URL(origin);
+    return host === req.headers.host || namedHosts.has(hostName(host));
+  } catch { return false; }
+}
+
+module.exports = { HttpError, isId, str, int, parseAction, hostName, sameOrigin };
