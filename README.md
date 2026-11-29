@@ -17,11 +17,11 @@ diagnose with identity evaluation, target with segments, mitigate with an overri
 ![npm dependencies: 0](https://img.shields.io/badge/npm_dependencies-0-0f766e)
 [![License: MIT](https://img.shields.io/badge/license-MIT-334155)](LICENSE)
 
-[▶ Demo video, 2:20, narrated](docs/demo/ship-happens-demo.mp4) · [Try it live](#try-it-live) · [Quick start](#quick-start) · [Use it on your own project](#use-it-on-your-own-project) · [How it uses Flagsmith](#how-it-uses-flagsmith) · [Hackathon tracks](#the-four-tracks) · [About](#about-the-author)
+[▶ Demo video, 2:20, narrated](https://www.youtube.com/watch?v=fJH8eao9GrE) · [Try it live](#try-it-live) · [Quick start](#quick-start) · [Use it on your own project](#use-it-on-your-own-project) · [How it uses Flagsmith](#how-it-uses-flagsmith) · [Hackathon tracks](#the-four-tracks) · [About](#about-the-author)
 
-<a href="docs/demo/ship-happens-demo.mp4"><img src="docs/media/demo-poster.jpg" alt="Watch the 2 minute 20 second narrated demo of Ship Happens" width="100%"></a>
+<a href="https://www.youtube.com/watch?v=fJH8eao9GrE"><img src="docs/media/demo-poster.jpg" alt="Watch the 2 minute 20 second narrated demo of Ship Happens on YouTube" width="100%"></a>
 
-<sub><b>Click to watch the narrated demo</b> (2:20, captions included) · <a href="docs/demo/SCRIPT.md">how it was made</a></sub>
+<sub><b><a href="https://www.youtube.com/watch?v=fJH8eao9GrE">Watch the narrated demo on YouTube</a></b> (2:20) · <a href="docs/demo/ship-happens-demo.mp4">video file</a> · <a href="docs/demo/SCRIPT.md">how it was made</a></sub>
 
 <img src="docs/media/playthrough.gif" alt="A recorded run of The Oxygen Crisis: the overview with a 3D spaceship, the incident brief, comparing a failing and a healthy identity, approving a segment override, and the incident report" width="100%">
 
