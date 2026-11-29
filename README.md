@@ -162,9 +162,9 @@ LM Studio, vLLM and hosted APIs use the same two settings, plus `AGENT_API_KEY` 
 
 ## Using it
 
-Start with the **walkthrough** (untimed, with a next-step guide). The **Flight Manual** (side bar, or `?`) is the in-app help, laid out as a ship's operating handbook: checklists, non-normal procedures and warnings.
+Start with the **walkthrough** (untimed, with a next-step guide). The **Flight Manual** (side bar, or `?`) is the in-app help, bound as a book: a front and back cover, pages that turn in 3D, blueprint plates with live 3D models, diagrams of how Flagsmith decides a flag and how the agent is kept safe, tickable checklists and non-normal procedures.
 
-<img src="docs/media/flight-manual.jpg" alt="The in-app Flight Manual: a two-page handbook spread with a drawing of the vessel and a table of contents, with chapter tabs on the edge">
+<img src="docs/media/flight-manual.jpg" alt="The in-app Flight Manual open to chapter 2: a live 3D ship in a blueprint plate and a map of the control room, with chapter tabs on the edge of the book" width="100%">
 
 1. **Diagnose:** open someone failing and someone healthy. The differing traits are highlighted.
 2. **Target:** find the segment whose rule matches only the failing users.
