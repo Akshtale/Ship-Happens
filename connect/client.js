@@ -25,14 +25,16 @@ function configFrom(env) {
 class Client {
   constructor(config) { this.config = config; }
 
-  async request(base, method, path, { body, headers, ok404 = false } = {}) {
+  /** `retry` marks a request that is safe to send twice. Writes never are: one may have landed before the line dropped. */
+  async request(base, method, path, { body, headers, ok404 = false, retry = method === 'GET' } = {}) {
     for (let attempt = 0; ; attempt++) {
       let res;
       try {
         // redirects are refused so a key can never be forwarded to another address
         res = await fetch(`${base}/api/v1${path}`, { method, redirect: 'error', signal: AbortSignal.timeout(20000), headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
       } catch (e) {
-        if (method === 'GET' && attempt < 2) continue;
+        // Flagsmith now and then resets a kept-alive connection; the next one works
+        if (retry && attempt < 3) { await new Promise((r) => setTimeout(r, 150 * (attempt + 1))); continue; }
         throw new Error(`cannot reach ${new URL(base).host} (${(e.cause && e.cause.code) || e.name})`);
       }
       if (res.status === 429 && attempt < 4) { await new Promise((r) => setTimeout(r, 1000 * (Number(res.headers.get('retry-after')) || attempt + 1))); continue; }
@@ -66,7 +68,8 @@ class Client {
   /** What one identity gets. `transient` asks Flagsmith not to store the identity or these traits. */
   async evaluate(id, traits = {}, floats = new Set()) {
     const body = `{"transient":true,${serializeIdentity(id, traits, floats).slice(1)}`;
-    const r = await this.request(this.config.sdk, 'POST', '/identities/', { body, headers: { 'X-Environment-Key': this.config.envKey } });
+    // a transient lookup stores nothing, so although it is a POST it is a read
+    const r = await this.request(this.config.sdk, 'POST', '/identities/', { body, headers: { 'X-Environment-Key': this.config.envKey }, retry: true });
     const flags = {};
     for (const f of r.flags) flags[f.feature.name] = { enabled: f.enabled, value: f.feature_state_value, reason: f.reason || null };
     const merged = {};

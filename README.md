@@ -140,7 +140,7 @@ The first start downloads the images and migrates Flagsmith; wait a minute or tw
 |---|---|
 | App | <http://localhost:3000> |
 | Flagsmith dashboard | <http://localhost:8000>: `captain@ship.happens` / `Str0ng-Passw0rd!` (demo only; override via `.env`, see [`.env.example`](.env.example)) |
-| Tests (needs the stack running, Node 22+) | `npm test`: 67 tests, including live Flagsmith tests of the app and of the tool on a separate project |
+| Tests (needs the stack running, Node 22+) | `npm test`: 68 tests, including live Flagsmith tests of the app and of the tool on a separate project |
 | Experiment data from simulated players | `node scripts/simulate-players.js 240`, then <http://localhost:3000/experiment.html> |
 
 Everything is bound to `127.0.0.1`. See [`SECURITY.md`](SECURITY.md).

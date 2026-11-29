@@ -94,3 +94,26 @@ test('connect: Flagsmith signals support or question a proposal, and a webhook o
   assert.equal(hookTarget('http://flagsmith:8000/api/v1/feature-health/abc', 'https://flags.example.com'), 'https://flags.example.com/api/v1/feature-health/abc');
   assert.throws(() => hookTarget('https://evil.example/steal', 'https://flags.example.com'), /feature-health/);
 });
+
+test('connect: a dropped connection is retried for reads and user lookups, never for a write', async (t) => {
+  const { Client } = require('../connect/client');
+  const calls = [];
+  let failures = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(options.method);
+    if (failures-- > 0) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_SOCKET' } });
+    return new Response(JSON.stringify({ flags: [], traits: [] }), { status: 200 });
+  });
+  const client = new Client({ api: 'http://localhost:1', sdk: 'http://localhost:1', envKey: 'e', auth: 'Token x' });
+  failures = 2;
+  await client.evaluate('u', { a: 1 });
+  assert.deepEqual(calls.splice(0), ['POST', 'POST', 'POST']);
+  failures = 1;
+  await client.admin('GET', '/x/');
+  assert.deepEqual(calls.splice(0), ['GET', 'GET']);
+  for (const method of ['POST', 'PATCH', 'DELETE']) {
+    failures = 1;
+    await assert.rejects(client.admin(method, '/x/', {}), /cannot reach/);
+    assert.deepEqual(calls.splice(0), [method], 'a write is sent once');
+  }
+});
