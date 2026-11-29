@@ -10,10 +10,13 @@ const core = require('./core');
 const { hookTarget, sendHealth } = require('../server/feature-health');
 const { defaultScrub } = require('./integrations/collector');
 const llm = require('../server/llm-agent');
+const { Models } = require('../server/models');
+const { isPrivateUrl } = require('../server/net');
 
 const HELP = `Find which segment a release broke, and turn the flag off for that segment only.
 
   node connect/triage.js check                      test the connection (read-only)
+  node connect/triage.js models                     list the models your server (or a local one) offers
   node connect/triage.js run report.json|report.csv investigate and propose (read-only)
   node connect/triage.js rollback record.json       undo an applied change
   node connect/triage.js health <flag> healthy|unhealthy ["note"]
@@ -24,7 +27,8 @@ verified change also marks the flag unhealthy in Flagsmith, with the reason, for
 
 Options for run:
   --apply                 after the proposal, ask for confirmation, apply, and verify
-  --rules                 do not use a model, even if AGENT_MODEL is set
+  --model <name>          use this model (see "models"); without AGENT_BASE_URL, a local server is looked for
+  --rules                 do not use a model, even if one is configured
   --exclude flag,flag     suspects already tried
   --json                  machine-readable result (read-only; cannot be combined with --apply)
   --allow-remote-model    send the evidence to a model that is not on this machine or your private network
@@ -41,8 +45,6 @@ const command = args[0];
 const file = args[1] && !args[1].startsWith('--') ? args[1] : null;
 const clean = (s) => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, ''); // data from Flagsmith, reports and models reaches a terminal
 
-const isPrivate = (url) => /^(localhost|127\.|\[::1\]|host\.docker\.internal|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(new URL(url).hostname);
-
 const input = () => readline.createInterface({ input: process.stdin });
 async function ask(question) {
   // an approval must come from a person at a terminal, not from a script or an AI agent that can pipe text
@@ -54,7 +56,7 @@ async function ask(question) {
   return String(value || '').trim();
 }
 
-const cli = (p, verb) => (verb === 'delete' ? `flagsmith flag delete ${p.feature} --segment "${p.segment}" --yes` : `flagsmith flag update ${p.feature} --disable --segment "${p.segment}" --yes`);
+const cli = (p, verb) => `flagsmith flag ${verb === 'delete' ? 'delete' : 'update'} ${core.shellArg(p.feature)}${verb === 'delete' ? '' : ' --disable'} --segment ${core.shellArg(p.segment)} --yes`;
 
 /** Where to post health events, or null. Resolved against the Flagsmith address that already has the key. */
 const healthTarget = (client) => (process.env.FLAGSMITH_HEALTH_WEBHOOK_URL ? hookTarget(process.env.FLAGSMITH_HEALTH_WEBHOOK_URL, client.config.api) : null);
@@ -78,12 +80,41 @@ function print(result) {
   if (result.warnings.length) { console.log('\nRead before acting'); for (const w of result.warnings) console.log(clean(`  ! ${w}`)); }
 }
 
+/** --model wins over AGENT_MODEL. Asking for a model by name is what allows looking for a local server. */
+async function chosenModel() {
+  const wanted = option('--model', '');
+  if (!wanted) return llm.config();
+  const found = await new Models({ ...process.env, AGENT_MODEL: '' }).discover();
+  const server = found.find((s) => s.models.some((m) => m.id === wanted));
+  if (!server) throw new Error(`no model called "${wanted}" was found. List them with: node connect/triage.js models`);
+  return llm.config({ ...process.env, AGENT_BASE_URL: server.base, AGENT_MODEL: wanted, AGENT_API_KEY: server.key });
+}
+
+async function listModels() {
+  const found = await new Models().discover(true);
+  if (!found.length) { console.log('No model server found. Start Ollama (or LM Studio, or llama.cpp), or set AGENT_BASE_URL to your server.'); return 2; }
+  for (const s of found) {
+    console.log(clean(`${s.name}${s.error ? `: ${s.error}` : ''}`));
+    for (const m of s.models) console.log(clean(`  ${m.id}${m.tools === false ? '   (no tool calling: the incident agent cannot use it)' : m.tools ? '   (tool calling)' : ''}`));
+  }
+  console.log('\nUse one with --model <name>, or set AGENT_BASE_URL and AGENT_MODEL.');
+  return 0;
+}
+
+/** Create the undo-record directory and prove a file can be written there. */
+function prepareRecords(dir) {
+  const probe = path.join(dir, `.write-test-${process.pid}`);
+  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(probe, ''); fs.unlinkSync(probe); } catch (e) {
+    throw new Error(`cannot save undo records in "${dir}" (${e.code || e.message}). Nothing was changed. Choose another folder with --records.`);
+  }
+}
+
 async function run(client) {
   if (!file) throw new Error('which report? node connect/triage.js run report.json');
   if (flag('--apply') && flag('--json')) throw new Error('--json is read-only; run without it to apply.');
   const report = parseReport(fs.readFileSync(file, 'utf8'), file.toLowerCase().endsWith('.csv') ? 'csv' : 'json');
-  let model = flag('--rules') ? null : llm.config();
-  if (model && !isPrivate(model.base) && !flag('--allow-remote-model')) {
+  let model = flag('--rules') ? null : await chosenModel();
+  if (model && !isPrivateUrl(model.base) && !flag('--allow-remote-model')) {
     console.error(`The model at ${new URL(model.base).host} is not on this machine or a private network, so user ids, traits and error texts would leave it. Using the built-in rules. Pass --allow-remote-model to send them.`);
     model = null;
   }
@@ -120,9 +151,9 @@ async function run(client) {
   if (health) console.log('\nAfter verification this also marks the flag unhealthy in Flagsmith Feature Health, with the error text (scrubbed).');
   if ((await ask(clean(`\nType the environment name (${facts.environment.name}) to apply: `))) !== facts.environment.name) { console.log('Not confirmed. Nothing was changed.'); return 0; }
 
-  const record = await core.apply(client, facts.environment, p);
   const dir = option('--records', 'triage-records');
-  fs.mkdirSync(dir, { recursive: true });
+  prepareRecords(dir); // no change without somewhere to keep its undo record
+  const record = await core.apply(client, facts.environment, p);
   const saved = path.join(dir, `${record.appliedAt.replace(/[:.]/g, '-')}.json`);
   fs.writeFileSync(saved, JSON.stringify(record, null, 2));
   console.log(`\nApplied. Undo record: ${saved}`);
@@ -135,7 +166,7 @@ async function run(client) {
       const errors = [...new Set(facts.identities.filter((i) => i.failing && i.symptom).map((i) => defaultScrub(i.symptom)))];
       try {
         await sendHealth(health, { environment: facts.environment.name, feature: p.feature, healthy: false, title: `Turned off for segment "${p.segment}"`, text: `${report.affected.length} failing users in the sample. ${errors[0] || ''}` });
-        console.log(clean(`Marked ${p.feature} unhealthy in Flagsmith. When it is fixed: node connect/triage.js health ${p.feature} healthy`));
+        console.log(clean(`Marked ${p.feature} unhealthy in Flagsmith. When it is fixed: node connect/triage.js health ${core.shellArg(p.feature)} healthy`));
       } catch (e) { console.log(clean(`The change stands, but Feature Health could not be updated: ${e.message}`)); }
     }
     return 0;
@@ -148,6 +179,7 @@ async function run(client) {
 
 async function main() {
   if (!command || flag('--help') || command === 'help') { console.log(HELP); return 0; }
+  if (command === 'models') return listModels();
   const client = new Client(configFrom(process.env));
   if (command === 'check') {
     const environment = await client.environment();

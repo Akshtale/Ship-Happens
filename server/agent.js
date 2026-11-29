@@ -75,7 +75,7 @@ function diagnose({ identities, flags, segments, exclude = [] }) {
 async function gather(engine, missionId) {
   const [state, consoleData] = await Promise.all([engine.state(missionId), engine.console(missionId)]);
   const { projectId, segmentIds } = engine.use(missionId);
-  const listed = (await engine.fs.admin('GET', `/projects/${projectId}/segments/?page_size=200`)).results;
+  const listed = (await engine.listAll(`/projects/${projectId}/segments/`));
   const mine = new Set(Object.values(segmentIds));
   const segments = listed.filter((s) => mine.has(s.id)).map((s) => ({ name: s.name, conditions: (s.rules[0] && s.rules[0].rules[0] && s.rules[0].rules[0].conditions) || [] }));
   const identities = state.crew.map((c) => ({ id: c.id, traits: c.traits, flags: c.flags, failing: c.failing, symptom: c.failures.map((f) => f.effect).join(' ') }));
@@ -85,23 +85,23 @@ async function gather(engine, missionId) {
 const pending = new Map(); // one investigation per scenario at a time: a local model serves them one by one anyway
 
 /** Asking again while the same question is still being investigated (a closed and reopened dialog) joins that run. */
-async function investigate(engine, missionId, exclude = [], mode = 'auto') {
+async function investigate(engine, missionId, exclude = [], mode = 'auto', model = null) {
   const run = engine.runs[missionId];
   if (run.status !== 'running') throw new HttpError(409, 'The agent works on a running incident. Start it first.');
-  const question = JSON.stringify([run.token, mode, exclude]);
+  const cfg = mode === 'rules' ? null : model;
+  const question = JSON.stringify([run.token, cfg && [cfg.provider, cfg.model], exclude]);
   const current = pending.get(missionId);
   if (current) {
     if (current.question === question) return current.answer;
     throw new HttpError(409, 'The agent is still working on an earlier question. Try again in a moment.');
   }
-  const answer = solve(engine, missionId, run, exclude, mode);
+  const answer = solve(engine, missionId, run, exclude, cfg);
   pending.set(missionId, { question, answer });
   try { return await answer; } finally { pending.delete(missionId); }
 }
 
-async function solve(engine, missionId, run, exclude, mode) {
+async function solve(engine, missionId, run, exclude, cfg) {
   const facts = await gather(engine, missionId);
-  const cfg = mode === 'rules' ? null : llm.config();
   let result = null;
   let fallback;
   if (cfg) {

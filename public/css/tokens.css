@@ -23,7 +23,11 @@
   --radius: 20px;
   --radius-md: 14px;
   --radius-sm: 10px;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* motion timing and curves follow the figures in Meta's Astryx design system (MIT); nothing else of it is used */
+  --ease: cubic-bezier(0.24, 1, 0.4, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.6, 0.6);
+  --dur-fast: 175ms;
+  --dur-medium: 410ms;
   --spring: cubic-bezier(0.34, 1.45, 0.5, 1);
 }
 

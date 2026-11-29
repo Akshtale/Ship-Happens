@@ -4,5 +4,10 @@ test
 scripts
 skill
 docs
+connect
 *.log
 .env
+triage.env
+triage-records
+my-incident.*
+missions/director-*.json

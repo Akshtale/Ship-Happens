@@ -4,31 +4,41 @@
 // code checks the proposal against what Flagsmith returned, and a human approves it like any other change.
 // It sees only what a responder sees, never the mission's failure rules or solution.
 const { matches } = require('./segment-match');
+const { isPrivateUrl } = require('./net');
 
 const MAX_TURNS = 8;
 const DECIDE_AFTER = 6; // small models can look up identities until they run out of turns
 const SHOWN = 8; // users of each kind written into the prompt; code checks proposals against all of them
 
-/** null unless AGENT_BASE_URL and AGENT_MODEL are both set. */
+/** How to call a model, apart from which one. "auto" asks local servers not to spend minutes "thinking". */
+function settings(env = process.env, local = false) {
+  const wanted = env.AGENT_REASONING_EFFORT === undefined ? 'auto' : env.AGENT_REASONING_EFFORT;
+  const effort = wanted === 'auto' ? (local ? 'none' : '') : wanted === 'off' ? '' : wanted;
+  return { effort, timeoutMs: Number(env.AGENT_TIMEOUT_MS) || 180000 };
+}
+
+/** From the environment alone, for command-line use: null unless AGENT_BASE_URL and AGENT_MODEL are both set. */
 function config(env = process.env) {
   const base = (env.AGENT_BASE_URL || '').replace(/\/+$/, '');
   if (!base || !env.AGENT_MODEL) return null;
-  return { base, model: env.AGENT_MODEL, key: env.AGENT_API_KEY || '', effort: env.AGENT_REASONING_EFFORT || '', timeoutMs: Number(env.AGENT_TIMEOUT_MS) || 180000 };
+  return { ...settings(env, isPrivateUrl(base)), base, model: env.AGENT_MODEL, key: env.AGENT_API_KEY || '' };
 }
 
 /** One request to the model server. The key is only ever sent to the configured address (redirects are refused). */
 async function chat(cfg, body, signal) {
-  const res = await fetch(`${cfg.base}/chat/completions`, {
+  const send = (effort) => fetch(`${cfg.base}/chat/completions`, {
     method: 'POST', redirect: 'error', signal,
     headers: { 'Content-Type': 'application/json', ...(cfg.key && { Authorization: `Bearer ${cfg.key}` }) },
-    body: JSON.stringify({ model: cfg.model, ...(cfg.effort && { reasoning_effort: cfg.effort }), ...body }),
+    body: JSON.stringify({ model: cfg.model, ...(effort && { reasoning_effort: effort }), ...body }),
   });
+  let res = await send(cfg.effort);
+  if (res.status === 400 && cfg.effort) res = await send(''); // not every server or model accepts that setting
   if (!res.ok) throw new Error(`model server answered ${res.status}`);
   return res.json();
 }
 
 /** Load the model before it is needed: a local model can take minutes the first time, and the incident clock is running. */
-function warm(cfg = config()) {
+function warm(cfg) {
   if (cfg) chat(cfg, { max_tokens: 1, messages: [{ role: 'user', content: 'ok' }] }, AbortSignal.timeout(cfg.timeoutMs)).catch(() => {});
 }
 
@@ -146,4 +156,4 @@ async function runModel(facts, exclude, cfg, send = chat) {
   throw new Error(`the model did not finish within ${MAX_TURNS} turns`);
 }
 
-module.exports = { config, warm, runModel };
+module.exports = { config, settings, warm, runModel, chat };

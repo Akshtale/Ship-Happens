@@ -2,12 +2,15 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { pipeline } = require('stream');
 const { Engine } = require('./engine');
 const { Director } = require('./director');
 const { Experiment } = require('./experiment');
 const { Proposals } = require('./proposals');
 const { investigate } = require('./agent');
 const llm = require('./llm-agent');
+const { Models } = require('./models');
+const shippy = require('./shippy');
 const { HttpError, isId, parseAction, str, int, hostName } = require('./validate');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -20,6 +23,9 @@ const engine = new Engine();
 const director = new Director(engine);
 const experiment = new Experiment(engine);
 const proposals = new Proposals();
+const models = new Models();
+// where a browser can open the Flagsmith dashboard: not the address the bridge uses inside Docker
+const DASHBOARD_URL = (process.env.PUBLIC_FLAGSMITH_URL || 'http://localhost:8000').replace(/\/+$/, '');
 let ready = false;
 let initError = null;
 
@@ -66,7 +72,10 @@ function readJson(req) {
     });
     req.on('end', () => {
       if (tooLarge) return reject(new HttpError(413, 'Body too large'));
-      try { const t = Buffer.concat(chunks).toString('utf8'); resolve(t ? JSON.parse(t) : {}); } catch { reject(new HttpError(400, 'Invalid JSON')); }
+      let body;
+      try { const t = Buffer.concat(chunks).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return reject(new HttpError(400, 'Invalid JSON')); }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return reject(new HttpError(400, 'Body must be a JSON object'));
+      resolve(body);
     });
     req.on('error', reject);
   });
@@ -95,9 +104,22 @@ async function api(req, res, url) {
   if (write && !sameOrigin(req)) throw new HttpError(403, 'Cross-origin request refused');
   const body = write ? await readJson(req) : {};
 
+  if (url.pathname === '/api/config' && req.method === 'GET') return send(res, 200, { dashboardUrl: DASHBOARD_URL });
   if (url.pathname === '/api/agent' && req.method === 'GET') { // never returns the address or the key
-    const cfg = llm.config();
+    const cfg = await models.current();
     return send(res, 200, { model: cfg ? cfg.model : null });
+  }
+  if (url.pathname === '/api/models' && req.method === 'GET') return send(res, 200, await models.describe(url.searchParams.get('refresh') === '1'));
+  if (url.pathname === '/api/model' && req.method === 'POST') { // chooses among what was discovered; no addresses accepted
+    const model = body.model === null ? null : str(body.model, 'model', 200);
+    try { await models.choose(str(body.provider, 'provider', 40), model); } catch (e) { if (e.code === 'UNKNOWN_MODEL') throw new HttpError(400, e.message); throw e; }
+    llm.warm(await models.current());
+    return send(res, 200, await models.describe());
+  }
+  if (url.pathname === '/api/shippy' && req.method === 'POST') {
+    const question = str(body.question, 'question', 300);
+    if (!question.trim()) throw new HttpError(400, 'question is required');
+    return send(res, 200, await shippy.ask(question, { cfg: await models.current() }));
   }
   if (url.pathname === '/api/director/propose' && req.method === 'POST') return send(res, 200, director.propose(body.seed === undefined ? undefined : int(body.seed, 'seed', 0, 1e9)));
   if (url.pathname === '/api/director/approve' && req.method === 'POST') {
@@ -117,7 +139,7 @@ async function api(req, res, url) {
 
   if (parts[1] === 'missions' && parts.length === 4) {
     const id = parts[2];
-    if (!isId(id) || !engine.missions[id]) throw new HttpError(404, 'Unknown mission');
+    if (!isId(id) || !Object.hasOwn(engine.missions, id)) throw new HttpError(404, 'Unknown mission');
     const verb = parts[3];
     const m = req.method;
     if (verb === 'state' && m === 'GET') return send(res, 200, await engine.state(id));
@@ -128,14 +150,14 @@ async function api(req, res, url) {
     if (verb === 'start' && m === 'POST') {
       const player = str(body.player, 'player', 40);
       const variant = body.variant === undefined ? undefined : str(body.variant, 'variant', 30);
-      llm.warm();
+      models.current().then((cfg) => llm.warm(cfg)).catch(() => {});
       return send(res, 200, await engine.start(id, player, variant));
     }
     if (verb === 'reset' && m === 'POST') { await engine.provision(engine.missions[id]); return send(res, 200, await engine.state(id)); }
     if (verb === 'hint' && m === 'POST') return send(res, 200, await engine.hint(id));
     if (verb === 'agent' && m === 'POST') { // read-only on Flagsmith: it proposes, a human approves through /proposals
       const exclude = Array.isArray(body.exclude) ? body.exclude.slice(0, 20).map((x) => str(x, 'exclude', 80)) : [];
-      return send(res, 200, await investigate(engine, id, exclude, body.mode === 'rules' ? 'rules' : 'auto'));
+      return send(res, 200, await investigate(engine, id, exclude, body.mode === 'rules' ? 'rules' : 'auto', await models.current()));
     }
     if (verb === 'proposals' && m === 'POST') {
       if (engine.runs[id].status !== 'running') throw new HttpError(409, 'Mission is not running. Start it first.');
@@ -163,7 +185,8 @@ function serveStatic(req, res, url) {
   if (!full.startsWith(PUBLIC + path.sep) || !fs.existsSync(full) || !fs.statSync(full).isFile()) throw new HttpError(404, 'Not found');
   res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
   if (req.method === 'HEAD') return res.end();
-  fs.createReadStream(full).pipe(res);
+  // pipeline closes both ends: an unreadable file or a client that leaves cannot crash the process or leak the file
+  pipeline(fs.createReadStream(full), res, (e) => { if (e && e.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(`Static file failed: ${e.message}`); });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -185,9 +208,19 @@ server.requestTimeout = 30000;
 server.headersTimeout = 10000;
 
 server.listen(PORT, () => console.log(`SHIP HAPPENS bridge on :${PORT}`));
-engine.init()
-  .then(() => experiment.init())
-  .then(() => { ready = true; console.log('Flagsmith provisioned. Missions:', Object.keys(engine.missions).join(', ')); })
-  .catch((e) => { initError = e.message; console.error('INIT FAILED', e); });
+// Provisioning is idempotent, so a failed boot (Flagsmith still starting, a dropped connection) is simply tried again.
+async function boot(delay = 2000) {
+  try {
+    await engine.init();
+    await experiment.init();
+    ready = true; initError = null;
+    console.log('Flagsmith provisioned. Missions:', Object.keys(engine.missions).join(', '));
+  } catch (e) {
+    initError = e.message;
+    console.error(`INIT FAILED, retrying in ${delay / 1000} s`, e);
+    setTimeout(boot, delay, Math.min(delay * 2, 60000));
+  }
+}
+boot();
 
 module.exports = { server };

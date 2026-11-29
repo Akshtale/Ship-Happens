@@ -64,7 +64,6 @@ Nothing about an outcome is hard-coded. For every user, the app asks Flagsmith w
 | Isolate each scenario | One environment per scenario | Admin API | Flagsmith dashboard |
 | Test a product change | Multivariate flag, experimentation, events | `POST /api/v1/events` | [Experiment](#track-01-the-experiment) |
 | Let an AI agent do the legwork | Flagsmith API and CLI as read-only tools | `flagsmith eval`, `segment list`, `flag update` | [Agent](#track-02-the-incident-agent), [Skill](#track-04-the-agent-skill) |
-
 | Keep the team informed after the fix | **Feature Health** | `POST /api/v1/feature-health/{secret}`; `GET …/feature-health/events/` | Incident report; the flag's **Health** tab in Flagsmith |
 | Ask "what changed?" and "what is already known to be broken?" | Flag change times, Feature Health, audit log where the plan shows it | `GET …/featurestates/`; `GET /api/v1/audit/` | [Tool for your own project](connect/README.md#what-flagsmith-already-knows) |
 | Look up real users without storing them | Transient identities | `POST /api/v1/identities/` with `"transient": true` | Tool for your own project |
@@ -140,29 +139,26 @@ The first start downloads the images and migrates Flagsmith; wait a minute or tw
 |---|---|
 | App | <http://localhost:3000> |
 | Flagsmith dashboard | <http://localhost:8000>: `captain@ship.happens` / `Str0ng-Passw0rd!` (demo only; override via `.env`, see [`.env.example`](.env.example)) |
-| Tests (needs the stack running, Node 22+) | `npm test`: 68 tests, including live Flagsmith tests of the app and of the tool on a separate project |
+| Tests (needs the stack running, Node 22+) | `npm test`: 93 tests, including live Flagsmith tests of the app and of the tool on a separate project |
 | Experiment data from simulated players | `node scripts/simulate-players.js 240`, then <http://localhost:3000/experiment.html> |
 
 Everything is bound to `127.0.0.1`. See [`SECURITY.md`](SECURITY.md).
 
-### Optional: let a local model run the agent
+### Optional: connect an AI model
 
-The incident agent works without any model. To have one investigate, point it at any **OpenAI-compatible** server. With [Ollama](https://ollama.com):
+**Nothing needs a model.** Without one, the incident agent uses fixed rules and Shippy answers from its notes.
+
+To use one, start **Ollama**, **LM Studio** or a **llama.cpp** server on your machine, open **AI model** in the app's side bar, and pick any model it offers. No model name is built into the app. The incident agent needs a model that supports **tool calling**; the window says which Ollama models do. For example, with Ollama:
 
 ```bash
-ollama pull qwen3.5:4b                 # 3.3 GB; the model these results were measured with
-cat >> .env <<'EOF'
-AGENT_BASE_URL=http://host.docker.internal:11434/v1
-AGENT_MODEL=qwen3.5:4b
-EOF
-docker compose up -d
+ollama pull <a model that supports tool calling>    # then press Refresh in the AI model window
 ```
 
-LM Studio, vLLM and hosted APIs use the same two settings, plus `AGENT_API_KEY` where needed (see [`.env.example`](.env.example)). The model must support tool calling. On Linux, Ollama must listen on an address the container can reach. A hosted API receives the scenario's identity traits and error texts, so use test data only.
+The app looks for local servers only at fixed addresses on your machine, and the browser can only choose among what it finds. For **any other OpenAI-compatible server**, set `AGENT_BASE_URL` (and `AGENT_API_KEY`) in `.env` and run `docker compose up -d`; `AGENT_MODEL` sets a default (see [`.env.example`](.env.example)). A server that is not on your machine receives the scenario's identity traits and error texts, so use test data only. On Linux, a local model server must listen on an address the container can reach.
 
 ## Using it
 
-Start with the **walkthrough** (untimed, with a next-step guide). The **Flight Manual** (side bar, or `?`) is the in-app help, bound as a book: a front and back cover, pages that turn in 3D, blueprint plates with live 3D models, diagrams of how Flagsmith decides a flag and how the agent is kept safe, tickable checklists and non-normal procedures.
+Start with the **walkthrough** (untimed, with a next-step guide). The **Flight Manual** (side bar, or `?`) is the in-app help: a floating book with a front and back cover. **Grab a page and pull it across**: it curls like paper and falls back if you let go early. It has blueprint plates with live 3D models, diagrams of how Flagsmith decides a flag and how the agent is kept safe, tickable checklists and non-normal procedures.
 
 <img src="docs/media/flight-manual.jpg" alt="The in-app Flight Manual open to chapter 2: a live 3D ship in a blueprint plate and a map of the control room, with chapter tabs on the edge of the book" width="100%">
 
@@ -182,6 +178,22 @@ Or press **Ask the agent** and review what it proposes.
 Where a scenario has several causes, **a new run picks a different one** from last time, so the answer cannot be memorised. Reset replays the same one.
 
 Interface: a one-screen dashboard on desktop (tabs on a phone), collapsible rail and panels, light and dark themes, 3D views (a vessel, and a checkout pipeline for the store) drawn in plain WebGL with no libraries: models built in code, reflections, bevelled edges and soft shadows, and keyboard shortcuts (`A` agent, `H` hint, `[` `]` panels, `?` flight manual). If you change nothing, a failing system reaches 0% when the timer ends.
+
+## Shippy, the helper bot
+
+<img src="docs/media/shippy.jpg" alt="Shippy, a small animated bot, answering questions during an incident" width="100%">
+
+Press **Shippy** in the header. **It works with no AI model:**
+
+- **Knows the app:** notes on the app, how it uses Flagsmith and the own-project tool, with a local search that forgives typos, offers **"Did you mean?"** when unsure, and says so when it does not know.
+- **Reads your screen:** "what now?", "who is failing?", "what are the errors?", "why is Varga failing?", "compare Varga and Okafor", "what does this flag do?", segment rules and the log.
+- **Follows the conversation:** "why is she failing?", "what does it do?", "tell me more". It forgets names when you change incident.
+- **Does things:** slash commands (`/help`), autocomplete, a **guided tour** of the screen, and navigation ("dark mode", "open the manual", "start the oxygen scenario", "connect ollama").
+- **Never changes a flag and never solves the incident for you.** Everything it can do is on a fixed list in `main.js`, and a test checks nothing outside that list is offered.
+
+**With a model chosen**, the model rewords the matching notes. It is not called for screen answers, refusals or questions no note covers. A model can still word things wrongly (in testing, one swapped "segment" for "flag"), so each answer says where it came from and a reworded one has **Show the exact note**.
+
+Brain: [`public/js/shippy-brain.js`](public/js/shippy-brain.js). Face: [Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar) (MIT).
 
 ## The four tracks
 
@@ -281,7 +293,7 @@ Scenarios are plain JSON in [`missions/`](missions/). Add one and it is provisio
   "variants":  [ /* optional: other root causes over the same flags, segments and users */ ] }
 ```
 
-Also optional: `order`, `practice`, `realWorld` and `takeaway`. See [`checkout-meltdown.json`](missions/checkout-meltdown.json) for a complete example.
+A scenario needs `id`, `title`, `ship`, `timeLimitSec`, `systems`, `features`, `segments`, `population`, `failures`, `benefits`, `solution` (a segment, a feature and `enabled`) and `debrief` (texts for `S`, `B` and `F`); the sketch above shows only the parts that define the incident. Optional: `briefing`, `hints`, `order`, `practice`, `realWorld` and `takeaway`. See [`checkout-meltdown.json`](missions/checkout-meltdown.json) for a complete example.
 
 ## Tests, security, supply chain
 
@@ -291,7 +303,7 @@ Also optional: `order`, `practice`, `realWorld` and `takeaway`. See [`checkout-m
 
 ```
 connect/    the same triage for your own Flagsmith: CLI, segment matcher, recorders, SQL export
-server/     Flagsmith client, scenario engine, incident agent (model and rules), generator, experiment, approvals, HTTP
+server/     Flagsmith client, scenario engine, incident agent (model and rules), model discovery, generator, experiment, approvals, HTTP
 missions/   scenarios
 public/     dashboard, 3D views, guide, icons, themes (ES modules, CSS, WebGL)
 skill/      the Agent Skill and its demo script

@@ -10,7 +10,7 @@ function syncToggles() {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#e9ecf4' : '#090c11');
 }
 
-function setTheme(theme, origin) {
+export function setTheme(theme, origin = document.body) {
   const root = document.documentElement;
   if (root.dataset.theme === theme) return;
   const apply = () => { root.dataset.theme = theme; syncToggles(); window.dispatchEvent(new Event('themechange')); };

@@ -4,12 +4,14 @@ import { startStars } from './stars.js';
 import { renderShip } from './ship.js';
 import { createShip3D, has3d } from './ship3d.js';
 import { paintLogos } from './logos.js';
-import { startManual, openManual } from './manual.js';
+import { startManual, openManual, openManualAt } from './manual.js';
+import { startShippy } from './shippy.js';
+import { startModels, openModels, restoreModel } from './models-ui.js';
 import { renderSystems, renderCompare, renderCrew, renderInspector, renderLog, renderConsole, renderImpact, renderFlagsmith, cliFor, CAPABILITY, mark } from './views.js';
 import { createGuide } from './guide.js';
-import { startFx } from './fx.js';
+import { startFx, setTheme } from './fx.js';
 import { paintIcons } from './icons.js';
-import { startShell, revealPanel } from './shell.js';
+import { startShell, setPanel, revealPanel } from './shell.js';
 
 const EXPERIMENT_MISSION = 'oxygen-crisis';
 let stateVersion = 0;
@@ -82,6 +84,7 @@ async function showTitle() {
     await new Promise((r) => setTimeout(r, 2000));
   }
   state.missions = await api('GET', '/missions');
+  restoreModel();
   const campaign = state.missions.filter((m) => !m.generated);
   const generated = state.missions.filter((m) => m.generated);
   box.innerHTML = campaign.map((m, i) => missionCard(m, m.practice ? 'Walkthrough' : `Scenario ${i + (campaign[0].practice ? 0 : 1)}`)).join('')
@@ -143,7 +146,9 @@ async function enter(id, variant = 'random') {
     if (id === EXPERIMENT_MISSION) {
       try { state.variant = (await api('POST', '/experiment/assign', { player: player() })).variant; } catch { /* experiment is optional */ }
     }
+    const entered = stateVersion;
     state.snap = await api('POST', `/missions/${id}/start`, { player: player(), variant });
+    if (entered !== stateVersion) return; // the player left while it was loading
     state.lastStatus = 'running';
     setTitle(state.snap.mission.title, state.snap.mission.ship);
     applyScene(state.snap.mission.scene);
@@ -151,6 +156,7 @@ async function enter(id, variant = 'random') {
     // on the experiment mission Flagsmith's variant decides how much help the guide gives; elsewhere everyone gets all of it
     guide.start({ words: nouns(), detailed: id !== EXPERIMENT_MISSION || state.variant === 'coach' });
     render(); await loadConsole();
+    if (entered !== stateVersion) return;
     state.poll = setInterval(refresh, 1000);
     announce(`Mission started. ${state.snap.affected} of ${state.snap.total} ${nouns().many} affected.`);
   } catch (e) {
@@ -255,7 +261,9 @@ $('#features').addEventListener('click', (e) => {
 
 const dlg = { agent: $('#dlgAgent'), brief: $('#dlgBrief'), approve: $('#dlgApprove'), debrief: $('#dlgDebrief'), post: $('#dlgPost'), help: $('#dlgHelp'), about: $('#dlgAbout') };
 
+let proposalTicket = 0;
 async function propose(action, fromAgent = null) {
+  const ticket = ++proposalTicket;
   if (state.snap.status !== 'running') return toast('The mission is not running.', 'error');
   const verb = { set_flag: `${action.enabled ? 'Enable' : 'Disable'} ${action.feature} for EVERYONE`, segment_override: `Override ${action.feature} = ${action.enabled ? 'ON' : 'OFF'} for segment "${action.segment}"`, remove_override: `Remove override on ${action.feature} for "${action.segment}"` }[action.type];
   $('#apTitle').textContent = verb;
@@ -269,11 +277,12 @@ async function propose(action, fromAgent = null) {
   try {
     // the server issues a single-use approval bound to exactly this action; approving redeems it
     const p = await api('POST', `/missions/${state.mission}/proposals`, action);
+    if (ticket !== proposalTicket || !dlg.approve.open) return;
     state.pending = { kind: 'action', proposalId: p.proposalId, agent: fromAgent };
     state.proposed = action.type === 'segment_override'; state.retry = false; updateGuide();
     $('#apImpact').innerHTML = p.preview ? renderImpact(p.preview) + '<p class="fine">Estimated from the segment rule. Flagsmith decides the real outcome once applied.</p>' : '';
     $('#apYes').disabled = false;
-  } catch (e) { $('#apImpact').innerHTML = `<p class="fine" role="alert">${esc(e.message)}</p>`; }
+  } catch (e) { if (ticket === proposalTicket) $('#apImpact').innerHTML = `<p class="fine" role="alert">${esc(e.message)}</p>`; }
 }
 
 async function proposeIncident() {
@@ -290,7 +299,7 @@ async function proposeIncident() {
   } catch (e) { toast(e.message, 'error'); }
 }
 
-const abort = () => { state.pending = null; state.proposed = false; if (state.snap) updateGuide(); };
+const abort = () => { proposalTicket += 1; state.pending = null; state.proposed = false; if (state.snap) updateGuide(); };
 $('#apNo').onclick = () => { abort(); dlg.approve.close(); };
 dlg.approve.addEventListener('cancel', abort);
 $('#apYes').onclick = async () => {
@@ -325,13 +334,13 @@ function sourceLine({ kind, model, turns, tokens, ms, fallback }) {
   if (kind === 'model') return `Investigated by the model ${model}: ${turns} model calls, ${Number(tokens).toLocaleString()} tokens, ${(ms / 1000).toFixed(1)} s.`;
   return fallback ? `The model was not used (${fallback}), so the rule-based agent investigated.` : 'Investigated by the rule-based agent (no model).';
 }
-let agentModel; // the configured model's name, or null; asked for on first use, when the server is certainly ready
 let agentRun = 0;
 async function askAgent(mode = 'auto') {
   if (!state.snap || state.snap.status !== 'running') return;
   state.agentPlan = null;
   const ticket = ++agentRun, mission = state.mission;
-  if (agentModel === undefined) agentModel = await api('GET', '/agent').then((a) => a.model).catch(() => undefined);
+  const agentModel = mode === 'rules' ? null : await api('GET', '/agent').then((a) => a.model).catch(() => null);
+  if (ticket !== agentRun) return;
   const usingModel = agentModel && mode !== 'rules';
   const stale = () => ticket !== agentRun || mission !== state.mission || !dlg.agent.open;
   $('#agTitle').textContent = 'Investigating…'; $('#agSteps').innerHTML = ''; $('#agResult').innerHTML = ''; $('#agReview').hidden = true; $('#agRules').hidden = true;
@@ -416,7 +425,11 @@ $('#dbNext').onclick = async () => {
   if (next) showBrief(next.id);
 };
 $('#dbClose').onclick = () => dlg.debrief.close();
-$('#dbAgain').onclick = async () => { dlg.debrief.close(); await api('POST', `/missions/${state.mission}/reset`, {}); enter(state.mission); }; // a new run picks a different cause
+$('#dbAgain').onclick = async () => { // a new run picks a different cause
+  dlg.debrief.close();
+  try { await api('POST', `/missions/${state.mission}/reset`, {}); } catch (e) { return toast(`Could not reset: ${e.message}`, 'error'); }
+  return enter(state.mission);
+};
 $('#dbRec').onclick = async () => {
   try {
     const rec = await api('GET', `/missions/${state.mission}/recorder`);
@@ -459,7 +472,8 @@ $('#btnReset').onclick = async () => {
     return;
   }
   disarmReset();
-  await api('POST', `/missions/${state.mission}/reset`, {}); enter(state.mission, 'same'); // restart the same incident
+  try { await api('POST', `/missions/${state.mission}/reset`, {}); } catch (e) { return toast(`Could not reset: ${e.message}`, 'error'); }
+  return enter(state.mission, 'same'); // restart the same incident
 };
 $('#btnMenu').onclick = showTitle;
 paintLogos(dlg.about);
@@ -509,6 +523,40 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === 'a' || e.key === 'A') && !$('#btnAgent').disabled) return askAgent();
   if (e.key === 'h' || e.key === 'H') { if (!$('#btnHint').disabled) $('#btnHint').click(); }
 });
+
+/* Shippy sees what is on screen, never a scenario's answer. Everything it can do is listed here, and none of it changes a flag. */
+const running = () => !$('#game').hidden && state.snap && state.snap.status === 'running';
+let dashboardUrl = 'http://localhost:8000';
+api('GET', '/config').then((c) => { dashboardUrl = c.dashboardUrl; for (const a of $$('[data-dashboard]')) a.href = dashboardUrl; }).catch(() => {});
+function shippyContext() {
+  const s = $('#game').hidden ? null : state.snap;
+  if (!s) return { view: 'home', scenarios: state.missions };
+  return {
+    view: 'game', title: s.mission.title, practice: !!s.mission.practice, status: s.status, affected: s.affected, total: s.total, remaining: s.remaining, noun: nouns().one,
+    people: s.crew.map((c) => ({ id: c.id, label: c.label, traits: c.traits, flags: c.flags, failing: c.failing, errors: c.failures.map((f) => f.effect) })),
+    flags: (state.console && state.console.features) || [], segments: (state.console && state.console.segments) || [],
+    log: s.log.map((l) => l.text), scenarios: state.missions, selected: state.sel, seenFailing: state.seenFailing, seenHealthy: state.seenHealthy,
+  };
+}
+startShippy({
+  context: shippyContext,
+  actions: {
+    manual: (chapter) => openManualAt(chapter ?? 0),
+    about: () => dlg.about.showModal(),
+    models: () => openModels(),
+    start: () => startPractice(),
+    scenario: async (id) => { if (!$('#game').hidden) await showTitle(); showBrief(id); },
+    home: () => showTitle(),
+    theme: (name) => setTheme(name === 'light' ? 'light' : 'dark', $('#btnShippy')),
+    dashboard: () => { window.open(dashboardUrl, '_blank', 'noopener,noreferrer'); },
+    panel: (side) => (running() ? setPanel(side === 'right' ? 'right' : 'left') : false),
+    details: (view) => (running() ? setDetails(view) : false),
+    select: (id) => { const card = running() && [...$$('.crew-card')].find((c) => c.dataset.id === id); if (!card) return false; card.click(); return true; },
+    agent: () => (running() && !$('#btnAgent').disabled ? askAgent() : false),
+    hint: () => (running() && !$('#btnHint').disabled ? $('#btnHint').click() : false),
+  },
+});
+startModels();
 
 paintIcons();
 startShell();

@@ -46,3 +46,6 @@ $('#refresh').onclick = () => load(true);
 startFx();
 startStars($('#stars'));
 load().catch((e) => toast(e.message, 'error'));
+
+// the dashboard's address comes from the server's settings
+fetch('/api/config').then((r) => (r.ok ? r.json() : null)).then((c) => { if (c) for (const a of document.querySelectorAll('[data-dashboard]')) a.href = c.dashboardUrl; }).catch(() => {});

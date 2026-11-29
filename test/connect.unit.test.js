@@ -117,3 +117,38 @@ test('connect: a dropped connection is retried for reads and user lookups, never
     assert.deepEqual(calls.splice(0), [method], 'a write is sent once');
   }
 });
+
+test('connect: CSV text only becomes a number when nothing is lost', () => {
+  const r = parseReport('id,status,error,a,b,c,d,e\nu1,failing,boom,4.10,4.0,4.25,1.00,12\nu2,healthy,,5,5.0,5.5,-3.0,0\n', 'csv');
+  assert.deepEqual(r.affected[0].traits, { a: '4.10', b: 4, c: 4.25, d: '1.00', e: 12 });
+  assert.deepEqual(r.healthy[0].traits, { a: 5, b: 5, c: 5.5, d: -3, e: 0 });
+  assert.deepEqual([...r.floats].sort(), ['b', 'c', 'd']);
+});
+
+test('connect: printed commands quote any name that is not plainly safe', () => {
+  const { shellArg } = require('../connect/core');
+  assert.equal(shellArg('old-app-builds'), 'old-app-builds');
+  assert.equal(shellArg('v1.2:beta_x'), 'v1.2:beta_x');
+  assert.equal(shellArg('a b'), "'a b'");
+  assert.equal(shellArg('x"; rm -rf ~ #'), `'x"; rm -rf ~ #'`);
+  assert.equal(shellArg('$(id)'), "'$(id)'");
+  assert.equal(shellArg("it's"), `'it'\\''s'`);
+  assert.equal(shellArg(''), "''");
+});
+
+test('connect: an override whose creation response is lost is removed again; others are left alone', async () => {
+  const { apply } = require('../connect/core');
+  const run = async (failure) => {
+    const deleted = []; let posted = false;
+    const client = {
+      config: { envKey: 'k' },
+      all: async (path) => (path.startsWith('/features/feature-segments/') ? [{ id: 1, segment: 9, priority: 0 }, ...(posted ? [{ id: 2, segment: 5, priority: 1 }] : [])] : []),
+      admin: async (method, path) => { if (method === 'POST') { posted = true; throw failure; } if (method === 'DELETE') deleted.push(path); return null; },
+    };
+    await assert.rejects(apply(client, { id: 3, name: 'staging', project: 1 }, { feature: 'f', featureId: 4, segment: 's', segmentId: 5 }), failure);
+    return deleted;
+  };
+  assert.deepEqual(await run(new Error('cannot reach flags.example.com (ECONNRESET)')), ['/features/feature-segments/2/']);
+  assert.deepEqual(await run(Object.assign(new Error('answered 502'), { status: 502 })), ['/features/feature-segments/2/']);
+  assert.deepEqual(await run(Object.assign(new Error('answered 400'), { status: 400 })), [], 'a refusal means someone else made it');
+});

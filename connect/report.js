@@ -28,9 +28,11 @@ function parseCsv(text) {
 
 const NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?$/; // "007" and "1e5" stay text: they are usually ids
 
+/** Text becomes a number only when nothing is lost: "4.10" is a version, not 4.1. "4.0" is a declared decimal. */
 function typed(text, name, floats) {
   if (text === 'true' || text === 'false') return text === 'true';
-  if (NUMBER.test(text) && Math.abs(Number(text)) <= Number.MAX_SAFE_INTEGER) {
+  const exact = String(Number(text)) === text.replace(/^(-?\d+)\.0$/, '$1');
+  if (exact && NUMBER.test(text) && Math.abs(Number(text)) <= Number.MAX_SAFE_INTEGER) {
     if (text.includes('.')) floats.add(name);
     return Number(text);
   }

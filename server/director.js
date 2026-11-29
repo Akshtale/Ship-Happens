@@ -23,8 +23,8 @@ const TEMPLATES = [
 function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 
-function generate(seed = Date.now() % 1e9) {
-  const r = rng(seed); const t = pick(r, TEMPLATES); const tag = seed.toString(36).slice(-4);
+function generate(seed = Date.now() % 1e9, suffix = '') {
+  const r = rng(seed); const t = pick(r, TEMPLATES); const tag = seed.toString(36).slice(-4) + suffix;
   const threshold = pick(r, t.thresholds);
   const [lo, hi] = t.range;
   const n = 10; let pop;
@@ -57,14 +57,30 @@ function generate(seed = Date.now() % 1e9) {
   return mission;
 }
 
+/** Do two missions share an id, or a flag or segment name? All missions live in one Flagsmith project. */
+function collides(a, b) {
+  const names = (m) => [...m.features.map((f) => 'f:' + f.name), ...m.segments.map((s) => 's:' + s.name)];
+  const taken = new Set(names(b));
+  return a.id === b.id || names(a).some((n) => taken.has(n));
+}
+
 class Director {
   constructor(engine) { this.engine = engine; this.plans = {}; }
+
+  /** A seed's mission, renamed only when a loaded or pending one already uses its names. */
+  unused(seed = Date.now() % 1e9) {
+    const others = [...Object.values(this.engine.missions), ...Object.values(this.plans)];
+    for (let n = 1; ; n++) {
+      const mission = generate(seed, n === 1 ? '' : String(n));
+      if (!others.some((o) => collides(mission, o))) return mission;
+    }
+  }
 
   propose(seed) {
     const now = Date.now();
     for (const [k, v] of Object.entries(this.plans)) if (now - v.proposedAt > 15 * 60 * 1000) delete this.plans[k]; // plans expire
     if (Object.keys(this.plans).length >= 20) throw new HttpError(429, 'Too many pending plans: approve or wait for them to expire');
-    const mission = generate(seed);
+    const mission = this.unused(seed);
     const affected = mission.population.filter((p) => p.traits[mission.failures[0].identity.trait] < mission.failures[0].identity.value).length;
     const id = 'plan_' + mission.id;
     mission.proposedAt = now; this.plans[id] = mission;
@@ -74,7 +90,8 @@ class Director {
 
   async approve(planId, approver = 'engineer') {
     const m = this.plans[planId]; if (!m) throw new HttpError(404, 'Unknown plan');
-    if (this.engine.missions[m.id] && !this.engine.missions[m.id].generatedBy) throw new HttpError(409, 'A built-in mission already uses this id');
+    if (Object.hasOwn(this.engine.missions, m.id)) throw new HttpError(409, 'A mission already uses this id');
+    delete this.plans[planId]; // claimed before the first await: a second approval finds no plan
     delete m.proposedAt;
     this.engine.missions[m.id] = m;
     try {
@@ -89,11 +106,9 @@ class Director {
       if (!ok) throw new HttpError(500, `Self-check failed (broken=${broken}, after=${fix.affectedAfter}, grade=${grade}); mission discarded`);
       let persisted = true;
       try { fs.writeFileSync(path.join(this.engine.missionsDir, 'director-' + m.id + '.json'), JSON.stringify(m, null, 2)); } catch { persisted = false; }
-      delete this.plans[planId];
       return { missionId: m.id, approvedBy: approver, selfCheck: { startedBroken: broken, afterFix: fix.affectedAfter, grade }, verified: true, persisted, note: persisted ? undefined : 'Session-only: the missions folder is not writable, so this incident disappears when the bridge restarts.' };
     } catch (e) {
       await this.engine.forget(m.id).catch(() => {}); // every failure path cleans up what was provisioned
-      delete this.plans[planId];
       throw e;
     }
   }

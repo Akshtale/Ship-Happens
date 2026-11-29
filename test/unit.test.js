@@ -204,3 +204,119 @@ test('model agent: after enough reading, only the deciding tools are offered', a
   assert.equal(offered[5].length, 5);
   assert.deepEqual(offered[6].sort(), ['no_safe_change', 'propose_override']);
 });
+
+test('private model hosts are whole names or real private IPv4 literals, never look-alikes', () => {
+  const { isPrivateUrl } = require('../server/net');
+  const { config } = require('../server/llm-agent');
+  for (const host of ['localhost', 'LOCALHOST', 'host.docker.internal', '[::1]', '127.0.0.1', '10.1.2.3', '192.168.0.9', '172.16.0.1', '172.31.255.255']) assert.equal(isPrivateUrl(`http://${host}:11434/v1`), true, host);
+  for (const host of ['localhost.evil.com', 'host.docker.internal.evil.com', '10.example.com', '127.evil.com', '127.0.0.1.nip.io', '192.168.1.1.evil.com', '172.16.evil.com', '172.32.0.1', '11.0.0.1', '8.8.8.8', 'localhostx']) {
+    assert.equal(isPrivateUrl(`http://${host}/v1`), false, host);
+    assert.equal(config({ AGENT_BASE_URL: `http://${host}/v1`, AGENT_MODEL: 'm' }).effort, '', host);
+  }
+  assert.equal(isPrivateUrl('http://localhost@evil.com/v1'), false);
+  assert.equal(isPrivateUrl('not a url'), false);
+});
+
+test('an invalid AGENT_BASE_URL is reported, not thrown, and no model is used', async () => {
+  const { Models } = require('../server/models');
+  for (const url of ['not a url', 'localhost:11434/v1', 'http://']) {
+    const models = new Models({ AGENT_BASE_URL: url, AGENT_MODEL: 'm' }, async () => { throw new Error('must not be called'); });
+    assert.equal(await models.current(), null);
+    const seen = await models.describe(true);
+    assert.equal(seen.current, null);
+    assert.match(seen.servers[0].error, /not a valid/);
+  }
+  const lookalike = new Models({ AGENT_BASE_URL: 'http://10.example.com/v1' }, async () => { throw new Error('down'); });
+  assert.equal((await lookalike.describe(true)).servers[0].remote, true);
+});
+
+test('mission preflight requires what the engine uses; every shipped and generated mission passes', () => {
+  const nodeFs = require('node:fs'); const nodePath = require('node:path'); const dir = nodePath.join(__dirname, '../missions');
+  const read = (f) => JSON.parse(nodeFs.readFileSync(nodePath.join(dir, f), 'utf8'));
+  for (const f of nodeFs.readdirSync(dir).filter((f) => f.endsWith('.json'))) assert.doesNotThrow(() => validateMission(read(f), f));
+  const { generate } = require('../server/director');
+  for (let seed = 1; seed <= 200; seed++) assert.doesNotThrow(() => validateMission(generate(seed), 'generated'));
+  const mut = (fn) => { const m = read('oxygen-crisis.json'); fn(m); return () => validateMission(m, 'x.json'); };
+  assert.throws(mut((m) => { delete m.solution; }), /solution/);
+  assert.throws(mut((m) => { m.solution.feature = 'nope'; }), /unknown feature/);
+  assert.throws(mut((m) => { delete m.solution.segment; }), /unknown segment/);
+  assert.throws(mut((m) => { delete m.debrief; }), /debrief/);
+  assert.throws(mut((m) => { delete m.debrief.F; }), /debrief/);
+  assert.throws(mut((m) => { delete m.features[0].enabled; }), /boolean "enabled"/);
+});
+
+test('float traits survive a mission that was saved as JSON', () => {
+  const m = { segments: [{ conditions: [{ property: 'v', value: '4.2' }] }] };
+  assert.ok(new Engine().floatProps(m).has('v'));
+  assert.deepEqual(Object.keys(m), ['segments'], 'nothing is added to what the Director saves');
+  assert.ok(new Engine().floatProps({ ...m, _floatProps: {} }).has('v'), 'older saved files hold an empty object');
+});
+
+const { Director, generate } = require('../server/director');
+function fakeDirectorEngine() {
+  const calls = { provision: 0, forgot: [] };
+  const engine = { missions: {}, runs: {}, missionsDir: require('node:path').join(__dirname, 'no-such-dir'),
+    provision: async () => { calls.provision += 1; await new Promise((r) => setTimeout(r, 5)); },
+    start: async (id) => { engine.runs[id] = { result: { grade: 'S' } }; },
+    snapshot: async () => ({ affected: 3 }), apply: async () => ({ affectedAfter: 0 }),
+    forget: async (id) => { calls.forgot.push(id); delete engine.missions[id]; } };
+  return { engine, calls };
+}
+
+test('director: approving one plan twice at once provisions it once and keeps the winner', async () => {
+  const { engine, calls } = fakeDirectorEngine();
+  const d = new Director(engine);
+  const { planId, summary } = d.propose(4242);
+  const results = await Promise.allSettled([d.approve(planId), d.approve(planId)]);
+  assert.deepEqual(results.map((r) => r.status), ['fulfilled', 'rejected']);
+  assert.equal(results[1].reason.status, 404);
+  assert.equal(calls.provision, 2, 'build and reset, for one approval only');
+  assert.deepEqual(calls.forgot, []);
+  assert.ok(engine.missions[summary.id]);
+});
+
+test('director: a new plan never reuses the id, flag or segment names of a loaded or pending mission', () => {
+  const { engine } = fakeDirectorEngine();
+  const loaded = generate(4242);
+  engine.missions[loaded.id] = loaded;
+  const d = new Director(engine);
+  const ids = [d.propose(4242), d.propose(4242), d.propose(4242 + 36 ** 4)].map((p) => p.summary.id);
+  const all = [loaded, ...Object.values(d.plans)];
+  assert.equal(new Set([loaded.id, ...ids]).size, 4);
+  const names = all.flatMap((m) => [...m.features, ...m.segments].map((x) => x.name));
+  assert.equal(new Set(names).size, names.length);
+  for (const id of ids) assert.match('plan_' + id, /^plan_[a-z0-9-]{1,40}$/);
+});
+
+test('engine: writes to one mission run one at a time, and a change for a replaced run is refused', async () => {
+  const e = new Engine(); const order = [];
+  const job = (name, ms) => async () => { order.push('start ' + name); await new Promise((r) => setTimeout(r, ms)); order.push('end ' + name); };
+  const failing = e.locked('a', async () => { throw new Error('boom'); });
+  await Promise.all([assert.rejects(failing, /boom/), e.locked('a', job('1', 15)), e.locked('a', job('2', 1))]);
+  assert.deepEqual(order, ['start 1', 'end 1', 'start 2', 'end 2']);
+
+  const { e: engine, id } = fakeEngine(async () => { throw new Error('must not be called'); });
+  const reset = engine.locked(id, async () => { engine.runs[id] = { ...engine.runs[id], token: 'new' }; });
+  await assert.rejects(engine.apply(id, { type: 'set_flag', feature: 'oxygen_filter_v2', enabled: false }), (err) => err.status === 409);
+  await reset;
+});
+
+test('engine: lists are read page by page, by number', async () => {
+  const e = new Engine(); const asked = [];
+  e.fs = { admin: async (_method, path) => { asked.push(path); return { results: [asked.length], next: asked.length < 3 ? 'http://evil.example/steal' : null }; } };
+  assert.deepEqual(await e.listAll('/x/?a=1'), [1, 2, 3]);
+  assert.deepEqual(asked, [1, 2, 3].map((n) => `/x/?a=1&page=${n}&page_size=100`));
+});
+
+test('an override whose creation never answered is found and removed, not left behind', async () => {
+  const calls = [];
+  const { e, id } = fakeEngine(async (method, path) => {
+    calls.push(method + ' ' + path);
+    if (method === 'GET' && path.includes('feature-segments')) return { results: calls.some((c) => c.startsWith('POST /features/feature-segments')) ? [{ id: 91, segment: 5 }] : [] };
+    if (method === 'GET') return { results: [] };
+    if (method === 'POST') throw new Error('socket hang up');
+    return {};
+  });
+  await assert.rejects(e.apply(id, { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false }), /Nothing was applied/);
+  assert.ok(calls.includes('DELETE /features/feature-segments/91/'), calls.join(' | '));
+});
