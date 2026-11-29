@@ -468,21 +468,58 @@ const SCENES = {
       await s.page.setContent(termHtml);
       await s.page.addStyleTag({ content: 'pre{font-size:25px;line-height:1.75}' });
       await s.page.evaluate(() => { document.querySelector('#name').textContent = 'recorded agent skill run · docs/agent-run/run-2026-11-29.md (excerpt)'; });
+      await s.page.addStyleTag({ content: '.flow{position:fixed;right:150px;top:230px;display:flex;flex-direction:column;gap:30px;font:800 40px "Segoe UI",sans-serif}.flow div{display:flex;align-items:center;gap:22px;color:#3d4b5c;transition:color .35s,transform .35s}.flow b{width:56px;height:56px;border-radius:50%;border:3px solid #263445;display:grid;place-items:center;font-size:28px;transition:all .35s}.flow div.on{color:#f2f6fa;transform:translateX(-14px)}.flow div.on b{background:#2ee6bd;border-color:#2ee6bd;color:#03221b;box-shadow:0 0 34px rgba(46,230,189,.65)}.flow div.human.on b{background:#e4a324;border-color:#e4a324;box-shadow:0 0 40px rgba(228,163,36,.8)}' });
+      await s.page.evaluate(() => { const flow = document.createElement('div'); flow.className = 'flow'; for (const [name, cls] of [['Investigate', ''], ['Propose', ''], ['Human says yes', 'human'], ['Apply', ''], ['Verify', '']]) { const row = document.createElement('div'); row.className = cls; const dot = document.createElement('b'); dot.textContent = '✓'; row.append(dot, document.createTextNode(name)); flow.append(row); } document.body.append(flow); });
+      const tick = (n) => s.page.evaluate((i) => document.querySelectorAll('.flow div')[i].classList.add('on'), n);
       await s.mark();
       for (let i = 0; i < steps.length; i++) {
         await s.at(0.2 + i * 1.2);
         await s.page.evaluate((lines) => { for (const [text, cls] of lines) { const span = document.createElement('span'); span.textContent = text || ' '; span.className = cls; document.querySelector('#out').append(span); } }, steps[i]);
+        if (i < 3) await tick(i);
       }
-      await s.at(4.8); await s.add({ kind: 'ribbon', text: '43,966 tokens: the measured investigation stage only', style: { top: 'auto', bottom: '60px' } });
+      await s.at(4.5); await tick(3); await s.at(5.1); await tick(4);
+      await s.at(5.4); await s.add({ kind: 'ribbon', text: '43,966 tokens: the measured investigation stage only', style: { top: 'auto', bottom: '60px' } });
       await s.at(lengthOf('skill') + 0.2);
     });
   },
 
   async end() {
+    // which crew were failing, then the targeted fix really applied: every light that turns green was verified
+    const hurt = new Set((await fresh(OXY)).crew.map((c, i) => (c.failing ? i : -1)).filter((i) => i >= 0));
+    const { proposalId } = await api(`/missions/${OXY}/proposals`, { type: 'segment_override', feature: 'oxygen_filter_v2', segment: 'legacy-suits', enabled: false });
+    await api(`/missions/${OXY}/actions`, { proposalId });
+    const state = await stateOf(OXY);
+    if (state.crew.some((c) => c.failing)) throw new Error('the finale needs a recovered ship');
     await simple('end', STAGE, async (s) => {
-      await openStage(s.page, '<div class="glow"></div><div class="brand"><img class="lock" src="/assets/brand/logo/ship-happens-lockup-light.svg" alt=""><div class="url">github.com/Akshtale/Ship-Happens</div><div class="sub">OPEN SOURCE · SELF-HOSTED FLAGSMITH</div></div>');
+      const dots = state.crew.map((c, i) => `<i class="${hurt.has(i) ? 'bad' : ''}" style="opacity:.35"></i>`).join('');
+      await openStage(s.page, `<div class="glow"></div><div id="model"></div><div class="crew">${dots}</div><div class="tag">INCIDENT SIMULATION</div><div class="big" style="color:#57e3a4;opacity:0"><span id="n">0</span>/${state.crew.length}<small style="color:#57e3a4">CREW STABLE</small></div>
+        <div class="brand finale"><img class="lock" src="/assets/brand/logo/ship-happens-lockup-light.svg" alt=""><div class="url" style="color:#e4a324;font-size:46px">Break it here. Not in production.</div><div class="url">github.com/Akshtale/Ship-Happens</div><div class="sub">OPEN SOURCE · SELF-HOSTED FLAGSMITH</div></div><div id="pal"></div>`);
+      await s.page.addStyleTag({ url: '/css/shippy.css' });
+      await s.page.addStyleTag({ content: '.finale{opacity:0}.finale.go{opacity:1}.finale:not(.go) *{animation:none!important}.finale.go img.lock{animation:slam .75s cubic-bezier(.2,1.5,.35,1) both}@keyframes slam{from{transform:scale(2.1);opacity:0;filter:blur(14px)}to{transform:scale(1);opacity:1;filter:blur(0)}}.flash{position:fixed;inset:0;background:#fff3d6;animation:flash .7s ease-out forwards}@keyframes flash{from{opacity:.75}to{opacity:0}}#model,.crew,.big,.tag{transition:opacity .6s}.crew{bottom:130px}.burst{position:fixed;left:50%;top:40%;width:12px;height:12px;border-radius:50%;background:#e4a324;animation:burst 1.4s cubic-bezier(.1,.8,.3,1) forwards}@keyframes burst{to{transform:translate(var(--x),var(--y)) scale(.2);opacity:0}}#pal{position:fixed;right:170px;bottom:110px;width:200px;height:200px;opacity:0;transform:translateY(90px) scale(.5);transition:opacity .5s,transform .65s cubic-bezier(.2,1.6,.4,1)}#pal.in{opacity:1;transform:none}#pal>*:not(i){width:100%;height:100%}' });
+      await stageShip(s.page, 'space', state.systems, 'pull', 4.6);
+      await s.page.evaluate(async () => { const { createDirector } = await import('/js/shippy-face.js'); window.__pal = createDirector(); window.__pal.add(document.querySelector('#pal'), { follow: false }); });
       await s.page.waitForFunction(() => document.querySelector('img.lock').complete);
-      await s.mark();
+      await s.mark(); await move(s.page);
+      await s.page.evaluate(() => { document.querySelector('.big').style.opacity = '1'; });
+      for (let i = 0; i < state.crew.length; i++) {
+        await s.at(0.55 + i * 0.2);
+        await s.page.evaluate((k) => { const dot = document.querySelectorAll('.crew i')[k]; dot.classList.remove('bad'); dot.style.opacity = '1'; dot.animate([{ transform: 'scale(2)' }, { transform: 'scale(1)' }], { duration: 300 }); document.querySelector('#n').textContent = String(k + 1); }, i);
+      }
+      await s.at(3.4);
+      await s.page.evaluate(() => {
+        for (const el of document.querySelectorAll('#model,.crew,.big,.tag')) el.style.opacity = '0';
+        document.querySelector('.finale').classList.add('go');
+        const flash = document.createElement('div'); flash.className = 'flash'; document.body.append(flash);
+        for (let i = 0; i < 70; i++) {
+          const spark = document.createElement('i'); spark.className = 'burst';
+          const angle = Math.random() * Math.PI * 2; const reach = 300 + Math.random() * 750;
+          spark.style.setProperty('--x', `${Math.cos(angle) * reach}px`); spark.style.setProperty('--y', `${Math.sin(angle) * reach}px`);
+          if (i % 3 === 0) spark.style.background = '#2ee6bd';
+          document.body.append(spark);
+        }
+      });
+      await s.at(4.2); await s.page.evaluate(() => { document.querySelector('#pal').classList.add('in'); window.__pal.play('celebrate', 0); });
+      await s.at(6.8); await s.page.evaluate(() => window.__pal.play('wink', 0));
       await s.at(lengthOf('end') + 0.2);
     });
   },
