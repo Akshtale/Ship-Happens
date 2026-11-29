@@ -10,7 +10,7 @@ The app has **zero npm runtime dependencies**. Vendored assets and base images (
 | Flagsmith (self-hosted) | `flagsmith/flagsmith:2.295.2` | BSD-3-Clause | Docker image |
 | PostgreSQL | `postgres:16-alpine` | PostgreSQL License | Docker image |
 | `@flagsmith/cli` (skill demo only) | 2.0.0 | BSD-3-Clause | pinned in `skill/.../demo-run.sh` |
-| SHIP HAPPENS brand kit (logos, status marks, a few interface icons, hero art; SVG and ICO) | v1.0 | Project-owned (supplied with the project) | `public/assets/brand/` |
+| SHIP HAPPENS brand (hexagon monogram, wordmark, SH-01 mission patch, app icon; plus status marks, interface icons and hero art; SVG and ICO) | v2 | Project-owned. The logo, wordmark and patch are vector drawings made for this project from the owner’s brand sheet | `public/assets/brand/` |
 | [Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar), Shippy's animated face (published `dist` JavaScript, unchanged apart from removing source-map comments) | 0.5.2 | MIT, © 2026 Dominik Scholz | `public/vendor/open-bot-avatar/` (licence included) |
 | Logos in the About dialog (GitHub, X, LinkedIn, Ollama, Docker, PostgreSQL, Node.js, WebGL), from [Simple Icons](https://github.com/simple-icons/simple-icons) | 13.21.0 | CC0-1.0 for the icon files; the logos are trademarks of their owners, used only to name and link to them | `public/js/logos.js` |
 

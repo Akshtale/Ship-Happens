@@ -117,7 +117,7 @@ select { min-height: 30px; max-width: 100%; padding: 3px 10px; background: var(-
 select option { background: var(--solid); color: var(--foreground); }
 
 /* brand artwork is light-on-dark; flip it for the light theme */
-.rail-brand img, .dialog-kicker img, .ico-head img, .xp-mark { filter: var(--icon-filter); }
+.dialog-kicker img, .ico-head img { filter: var(--icon-filter); }
 
 /* ============ application shell: rail | header + content ============ */
 .app { position: relative; z-index: 2; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--gap); height: 100vh; height: 100dvh; padding: var(--gap); }
@@ -598,3 +598,10 @@ dialog#dlgAbout { width: min(760px, calc(100% - 24px)); }
 .md-warn { color: var(--warn); }
 .md-help { margin-top: 6px; font-size: var(--fs-0); } .md-help summary { cursor: pointer; font-weight: 700; }
 .md-help ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* ============ brand ============ */
+html[data-theme="light"] .on-dark, html:not([data-theme="light"]) .on-light { display: none !important; }
+.rail-brand img.rail-mark { width: 38px; height: 38px; object-fit: contain; flex: none; transition: transform var(--dur-medium) var(--ease), filter var(--dur-medium) var(--ease); }
+.rail-brand:hover img.rail-mark { transform: rotate(-4deg) scale(1.08); filter: drop-shadow(0 0 9px rgb(228 163 36 / 0.65)); }
+.about-hero img.about-patch { width: 84px; height: 84px; border-radius: 50%; box-shadow: 0 10px 26px rgb(0 0 0 / 0.35); transition: transform var(--dur-medium) var(--ease); }
+.about-hero img.about-patch:hover { transform: rotate(6deg) scale(1.05); }

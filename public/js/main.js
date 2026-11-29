@@ -158,6 +158,7 @@ async function enter(id, variant = 'random') {
     render(); await loadConsole();
     if (entered !== stateVersion) return;
     state.poll = setInterval(refresh, 1000);
+    tell('start', state.snap);
     announce(`Mission started. ${state.snap.affected} of ${state.snap.total} ${nouns().many} affected.`);
   } catch (e) {
     toast(`Could not start the mission: ${e.message}`, 'error');
@@ -178,11 +179,14 @@ async function refresh() {
   render(); onStatus();
 }
 
+/** Tell the helper what just happened: counts only, never a cause. */
+const tell = (type, s) => window.dispatchEvent(new CustomEvent('sh:event', { detail: { type, affected: s.affected, total: s.total, practice: !!s.mission.practice } }));
 function onStatus() {
   const s = state.snap;
   if (s.status === state.lastStatus) return;
   state.lastStatus = s.status;
   if (s.status === 'resolved' || s.status === 'failed') {
+    tell(s.status, s);
     guide.stop(); loadConsole(); showDebrief();
     if (s.status === 'resolved') track('resolved');
   }
@@ -313,7 +317,8 @@ $('#apYes').onclick = async () => {
       dlg.approve.close(); return showTitle();
     }
     const r = await api('POST', `/missions/${state.mission}/actions`, { proposalId: pending.proposalId, approver: 'engineer' });
-    stateVersion++; state.snap = r.state; beep(r.affectedAfter < r.affectedBefore ? 784 : 180, 0.2, 'triangle', 0.05);
+    stateVersion++; state.snap = r.state;
+    if (r.state.status === 'running' && r.affectedAfter !== r.affectedBefore) tell(r.affectedAfter < r.affectedBefore ? 'better' : 'worse', r.state); beep(r.affectedAfter < r.affectedBefore ? 784 : 180, 0.2, 'triangle', 0.05);
     dlg.approve.close(); render(); await loadConsole(); onStatus();
     if (pending.agent) state.agentUsed = true;
     if (state.snap.status === 'running' && state.snap.affected > 0) {
@@ -483,7 +488,7 @@ startManual();
 $('#btnHelp').onclick = openManual;
 $('#helpClose').onclick = () => dlg.help.close();
 $('#btnHint').onclick = async () => {
-  try { const h = await api('POST', `/missions/${state.mission}/hint`, {}); if (h.hint) toast('Hint: ' + h.hint); await refresh(); } catch (e) { toast(e.message, 'error'); }
+  try { const h = await api('POST', `/missions/${state.mission}/hint`, {}); if (h.hint) { toast('Hint: ' + h.hint); tell('hint', state.snap); } await refresh(); } catch (e) { toast(e.message, 'error'); }
 };
 function syncSound() {
   const on = !isMuted();

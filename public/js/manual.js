@@ -69,9 +69,9 @@ export const CHAPTERS = [
 
 /* ---------------- the two covers ---------------- */
 const FRONT = -1, BACK = CHAPTERS.length;
-const FRONT_COVER = `<div class="mn-hardcover front" data-goto="0" role="button" tabindex="0" aria-label="Open the manual"><div class="mn-emblem"><img src="assets/brand/logo/ship-happens-symbol-light.svg" alt="" width="196" height="132"></div><p>Flight operations manual</p><strong>SHIP HAPPENS</strong><span>Feature-flag incident response</span><em>Rev. 29 November 2026</em><u>Open the manual</u></div>`;
+const FRONT_COVER = `<div class="mn-hardcover front" data-goto="0" role="button" tabindex="0" aria-label="Open the manual"><img class="mn-cover-mark" src="assets/brand/logo/ship-happens-symbol-light.svg" alt="" width="200" height="200"><p>Flight operations manual</p><img class="mn-cover-word" src="assets/brand/logo/ship-happens-wordmark-light.svg" alt="Ship Happens" width="338" height="106"><span>Feature-flag incident response</span><em>Rev. 29 November 2026</em><u>Open the manual</u></div>`;
 const BACK_COVER = `<div class="mn-hardcover back" data-goto="${CHAPTERS.length - 1}" role="button" tabindex="0" aria-label="Open the manual at the last page"><p>Quick reference</p><ol>${[['inspect', 'Diagnose', 'Compare a failing and a healthy identity'], ['segments', 'Target', 'A rule that fits only the failing'], ['shield', 'Mitigate', 'Override for that segment, after approval'], ['pulse', 'Verify', 'Ask Flagsmith again; keep the rollback']]
-  .map(([i, name, text]) => `<li>${icon(i)}<b>${name}</b><small>${text}</small></li>`).join('')}</ol><strong>Break it here, not in production.</strong><span>github.com/Akshtale/Ship-Happens</span><div class="mn-bars" aria-hidden="true">${'<i></i>'.repeat(34)}</div><u>Turn back</u></div>`;
+  .map(([i, name, text]) => `<li>${icon(i)}<b>${name}</b><small>${text}</small></li>`).join('')}</ol><img class="mn-cover-patch" src="assets/brand/logo/mission-patch-sh01.svg" alt="Mission patch SH-01" width="240" height="240"><strong>Break it here, not in production.</strong><span>github.com/Akshtale/Ship-Happens</span><div class="mn-bars" aria-hidden="true">${'<i></i>'.repeat(34)}</div><u>Turn back</u></div>`;
 
 const FLIP_MS = 950;
 let at = FRONT, running = null, model = null, modelScene = 'space';

@@ -177,19 +177,21 @@ const traitsOf = (p) => Object.entries(p.traits || {}).map(([k, v]) => `${k} = $
 function describePerson(p, c) {
   const on = Object.entries(p.flags || {}).filter(([, f]) => f.enabled);
   const state = p.failing ? `is failing: ${p.errors.join(' ') || 'no error text'}` : 'is healthy';
-  return reply(`${p.label} ${state}\nTraits: ${traitsOf(p) || 'none'}.\nFlags on: ${on.map(([n, f]) => `${n}${f.reason ? ` (${f.reason})` : ''}`).join(', ') || 'none'}.`, [show(p), manual(4, 'What the reasons mean')]);
+  return reply(`${p.label} ${state}\nTraits: ${traitsOf(p) || 'none'}.\nFlags on: ${on.map(([n, f]) => `${n}${f.reason ? ` (${f.reason})` : ''}`).join(', ') || 'none'}.`, [show(p), manual(4, 'What the reasons mean')],
+    { card: { type: 'person', failing: !!p.failing, rows: Object.entries(p.traits || {}).map(([k, v]) => [k, String(v)]), chips: on.map(([n, f]) => [n, f.reason || '']) } });
 }
 
 function compare(a, b) {
   const keys = [...new Set([...Object.keys(a.traits || {}), ...Object.keys(b.traits || {})])];
   const differ = keys.filter((k) => String(a.traits[k]) !== String(b.traits[k]));
   const same = keys.filter((k) => !differ.includes(k));
-  return reply(`${a.label} (${a.failing ? 'failing' : 'healthy'}) and ${b.label} (${b.failing ? 'failing' : 'healthy'}).\nDifferent: ${differ.map((k) => `${k}: ${a.traits[k] ?? 'not set'} and ${b.traits[k] ?? 'not set'}`).join('; ') || 'nothing'}.${same.length ? `\nSame: ${same.join(', ')}.` : ''}`, [show(a), show(b)]);
+  return reply(`${a.label} (${a.failing ? 'failing' : 'healthy'}) and ${b.label} (${b.failing ? 'failing' : 'healthy'}).\nDifferent: ${differ.map((k) => `${k}: ${a.traits[k] ?? 'not set'} and ${b.traits[k] ?? 'not set'}`).join('; ') || 'nothing'}.${same.length ? `\nSame: ${same.join(', ')}.` : ''}`, [show(a), show(b)],
+    { card: { type: 'compare', heads: [[a.label, !!a.failing], [b.label, !!b.failing]], rows: keys.map((k) => [k, String(a.traits[k] ?? '–'), String(b.traits[k] ?? '–'), differ.includes(k)]) } });
 }
 
 function describeFlag(f) {
   const over = (f.overrides || []).map((o) => `${o.enabled ? 'on' : 'off'} for ${o.segment}`);
-  return reply(`${f.name} is ${f.enabled ? 'on' : 'off'} by default.${over.length ? ` Overrides: ${over.join(', ')}.` : ' No segment overrides.'}\nRelease note: ${f.description || 'none written. Without one it is hard to link errors to this release.'}`, [{ label: 'Open the console', run: 'panel', arg: 'left' }, ask('What is a segment override?')]);
+  return reply(`${f.name} is ${f.enabled ? 'on' : 'off'} by default.${over.length ? ` Overrides: ${over.join(', ')}.` : ' No segment overrides.'}\nRelease note: ${f.description || 'none written. Without one it is hard to link errors to this release.'}`, [{ label: 'Open the console', run: 'panel', arg: 'left' }, ask('What is a segment override?')], { card: { type: 'flag', on: !!f.enabled } });
 }
 
 const describeSegment = (s) => reply(`Segment ${s.name}${s.description ? `: ${s.description}` : ''}.\nRule: ${(s.rules || []).join(' and ') || 'not shown'}.\nI show the rule and leave matching it to you: that is the diagnosis.`, [{ label: 'Open the console', run: 'panel', arg: 'left' }, ask('What is a segment?')]);
@@ -209,7 +211,7 @@ function status(c) {
   if (!inGame(c)) return reply('No incident is open. Choose a scenario on the overview.', [START]);
   const failing = (c.people || []).filter((p) => p.failing).map((p) => p.label);
   const clock = c.practice ? ' This one is untimed.' : c.status === 'running' ? ` ${Math.floor(c.remaining / 60)} min ${c.remaining % 60} s left.` : '';
-  return reply(`${c.title}: ${c.affected} of ${c.total} affected, status ${c.status}.${failing.length ? ` Failing: ${list(failing)}.` : ''}${clock}`, [manual(2)]);
+  return reply(`${c.title}: ${c.affected} of ${c.total} affected, status ${c.status}.${failing.length ? ` Failing: ${list(failing)}.` : ''}${clock}`, [manual(2)], { card: { type: 'status', affected: c.affected, total: c.total } });
 }
 
 function errorsNow(c) {

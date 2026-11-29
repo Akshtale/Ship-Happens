@@ -42,6 +42,9 @@ function captionInit() {
 }
 
 (async () => {
+  const found = await (await fetch(`${BRIDGE}/api/models`)).json();
+  const server = !found.current && found.servers.find((s) => !s.remote && s.models.some((m) => m.tools !== false));
+  if (server) await fetch(`${BRIDGE}/api/model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: server.id, model: server.models.find((m) => m.tools !== false).id }) });
   const environment = (await (await fetch(`${BRIDGE}/api/missions/oxygen-crisis/environment`)).json()).clientKey;
   const raw = fs.mkdtempSync(path.join(os.tmpdir(), 'ship-demo-'));
   const browser = await chromium.launch();
@@ -146,7 +149,19 @@ function captionInit() {
   await say('On your own project', 'Not only these scenarios: export failing and healthy users from your logs or database, and point the tool at your Flagsmith. This is its real output on a separate test project.', 10);
   await say('Read-only until you confirm', 'It proposes one segment override, warns when the cause is unconfirmed, and applies only after you type the environment name. Every change can be undone.', 8.5);
 
-  // 7. the skill (Track 04) and close
+  // 7. the helper and the manual
+  await page.goto(BRIDGE); await page.waitForSelector('#missions .mission-card'); await sleep(700);
+  await page.click('#btnShippy'); await sleep(1000);
+  await page.fill('#shInput', 'How do I use it on my own project?'); await page.press('#shInput', 'Enter'); await sleep(2600);
+  await say('Shippy, the helper', 'It answers from its own notes and reads your screen, with or without a model. It never changes a flag.', 7);
+  await page.click('#shClose'); await page.click('#btnHelp'); await sleep(1400);
+  await page.keyboard.press('ArrowRight'); await sleep(1500);
+  await page.keyboard.press('ArrowRight'); await sleep(1500);
+  await say('The Flight Manual', 'The help is a book you can leaf through, with diagrams of how Flagsmith decides a flag and how the agent is kept safe.', 5.5);
+  await page.keyboard.press('ArrowRight'); await sleep(2200);
+  await page.keyboard.press('Escape'); await sleep(500);
+
+  // 8. the skill (Track 04) and close
   await page.goto(BRIDGE); await page.waitForSelector('#missions .mission-card'); await sleep(700);
   await say('Also included', 'An Agent Skill that runs the same triage with only the Flagsmith CLI: investigate, propose, stop for approval, apply, verify.', 6.5);
   await say('Break it here, not in production', 'github.com/Akshtale/Ship-Happens  ·  docker compose up -d --build', 5.5);

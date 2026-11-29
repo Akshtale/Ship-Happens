@@ -1,8 +1,11 @@
 <div align="center">
 
-<img src="public/assets/brand/logo/app-icon.svg" alt="Ship Happens logo" width="96">
-
-# SHIP HAPPENS
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/assets/brand/logo/ship-happens-lockup-light.svg">
+  <img src="public/assets/brand/logo/ship-happens-lockup-dark.svg" alt="Ship Happens" width="480">
+</picture>
+</h1>
 
 **A release broke things for some users. Fix it for them without rolling back everyone.**
 
@@ -189,6 +192,7 @@ Press **Shippy** in the header. **It works with no AI model:**
 - **Reads your screen:** "what now?", "who is failing?", "what are the errors?", "why is Varga failing?", "compare Varga and Okafor", "what does this flag do?", segment rules and the log.
 - **Follows the conversation:** "why is she failing?", "what does it do?", "tell me more". It forgets names when you change incident.
 - **Does things:** slash commands (`/help`), autocomplete, a **guided tour** of the screen, and navigation ("dark mode", "open the manual", "start the oxygen scenario", "connect ollama").
+- **Has feelings:** about fifteen expressions of its own (listening, thinking, curious, confused, refusing, alert, celebrating, sad, dozing, dizzy if you keep poking it), reactions to what happens in the incident with an optional speech bubble, answers as cards, a welcome menu and a wider view. Reduced motion holds it still.
 - **Never changes a flag and never solves the incident for you.** Everything it can do is on a fixed list in `main.js`, and a test checks nothing outside that list is offered.
 
 **With a model chosen**, the model rewords the matching notes. It is not called for screen answers, refusals or questions no note covers. A model can still word things wrongly (in testing, one swapped "segment" for "flag"), so each answer says where it came from and a reworded one has **Show the exact note**.

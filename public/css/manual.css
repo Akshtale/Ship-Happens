@@ -306,3 +306,9 @@ dialog#dlgHelp, dialog#dlgHelp:has(.wide) { width: 100%; max-width: 100%; height
   .mn-top .mn-label { display: none; }
 }
 #dlgHelp:focus, #dlgHelp:focus-visible { outline: none; }
+
+/* ---- the brand on the covers ---- */
+.mn-cover-mark { width: clamp(104px, 19vh, 160px); height: auto; flex: none; filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.45)); }
+.mn-cover-word { width: min(270px, 70%); height: auto; flex: none; margin-top: 6px; filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.35)); }
+.mn-cover-patch { width: clamp(64px, 12vh, 100px); height: auto; flex: none; margin-top: 4px; filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.45)); }
+@media (max-height: 700px) { .mn-cover-mark { width: 96px; } .mn-cover-word { width: 210px; } .mn-cover-patch { width: 58px; } .mn-hardcover.back ol { gap: 4px; } .mn-hardcover.back .mn-bars { display: none; } }

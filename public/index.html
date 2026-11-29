@@ -23,7 +23,7 @@
 
 <!-- SIDE RAIL -->
 <nav class="rail glass" aria-label="Application">
-  <div class="rail-brand"><img src="assets/brand/logo/ship-happens-symbol-light.svg" alt="Ship Happens" width="196" height="132"><span aria-hidden="true">Ship Happens</span></div>
+  <div class="rail-brand"><img class="rail-mark on-dark" src="assets/brand/logo/ship-happens-symbol-light.svg" alt="Ship Happens" width="200" height="200"><img class="rail-mark on-light" src="assets/brand/logo/ship-happens-symbol-dark.svg" alt="Ship Happens" width="200" height="200"><span aria-hidden="true">Ship Happens</span></div>
   <button type="button" class="rail-item" id="btnMenu" title="Overview"><span data-icon="overview"></span><span class="rail-label">Overview</span></button>
   <button type="button" class="rail-item game-only" data-panel="left" title="Flagsmith console ( [ )"><span data-icon="flag"></span><span class="rail-label">Console</span></button>
   <button type="button" class="rail-item game-only" data-panel="right" title="Inspector and log ( ] )"><span data-icon="inspect"></span><span class="rail-label">Inspector</span></button>
@@ -157,10 +157,14 @@
 </div>
 </div>
 
+<div class="sh-bubble" id="shBubble" role="status" hidden><button type="button" id="shBubbleText"></button><button type="button" id="shBubbleClose" aria-label="Dismiss"><span data-icon="close"></span></button></div>
+
 <aside id="shippy" class="sh-panel" role="dialog" aria-labelledby="shTitle" hidden>
   <header class="sh-head">
-    <span class="sh-face" id="shFace" aria-hidden="true"></span>
-    <div><h2 id="shTitle">Shippy</h2><p>Knows this app. Cannot change a flag.</p></div>
+    <button type="button" class="sh-face-button" id="shFaceButton" aria-label="Say hello to Shippy"><span class="sh-face" id="shFace" aria-hidden="true"></span></button>
+    <div><h2 id="shTitle">Shippy</h2><p class="sh-mood" id="shMood" aria-live="off">Ready to help</p><p>Knows this app. Cannot change a flag.</p></div>
+    <button type="button" class="icon-btn" id="shQuiet" aria-pressed="false"><span data-icon="bell"></span></button>
+    <button type="button" class="icon-btn" id="shWide" aria-pressed="false" aria-label="Wider chat" title="Wider chat"><span data-icon="panelRight"></span></button>
     <button type="button" class="icon-btn" id="shClose" aria-label="Close Shippy"><span data-icon="close"></span></button>
   </header>
   <div class="sh-log" id="shLog" role="log" aria-live="polite" aria-label="Conversation with Shippy"></div>
@@ -275,7 +279,7 @@
 <dialog id="dlgAbout" aria-labelledby="aboutTitle">
   <div class="dialog-body wide about">
     <header class="about-hero">
-      <img src="assets/brand/logo/app-icon.svg" alt="" width="64" height="64">
+      <img class="about-patch" src="assets/brand/logo/mission-patch-sh01.svg" alt="Mission patch SH-01" width="240" height="240">
       <div>
         <h2 id="aboutTitle">Ship Happens</h2>
         <p>Rehearse feature-flag incidents on self-hosted Flagsmith before one happens in production.</p>

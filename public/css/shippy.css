@@ -49,3 +49,74 @@
 .sh-spot { outline: 3px solid var(--primary) !important; outline-offset: 3px; box-shadow: 0 0 0 8px color-mix(in srgb, var(--primary) 25%, transparent) !important; animation: sh-spot 1.4s ease-in-out infinite; }
 @keyframes sh-spot { 50% { outline-offset: 7px; } }
 @media (prefers-reduced-motion: reduce) { .sh-spot { animation: none; } }
+
+/* ============ feelings ============ */
+.sh-face-small, .sh-face { position: relative; }
+.sh-face-button { flex: none; padding: 0; background: none; border: 0; border-radius: 50%; cursor: pointer; transition: transform 0.175s cubic-bezier(0.24, 1, 0.4, 1); }
+.sh-face-button:hover { transform: scale(1.08); }
+.sh-face-button:active { transform: scale(0.92); }
+.sh-face { width: 64px; height: 64px; display: block; }
+.sh-head { gap: 10px; }
+.sh-head > div p.sh-mood { color: var(--primary); font-weight: 700; font-size: 12px; transition: color 0.3s; }
+.sh-head .icon-btn { width: 30px; height: 30px; }
+.sh-head .icon-btn.off { opacity: 0.45; }
+.sh-panel { transition: width var(--dur-medium) var(--ease), border-color 0.4s; }
+.sh-panel.wide { width: min(560px, calc(100vw - 20px)); height: calc(100dvh - 92px); }
+.sh-panel[data-feeling="alert"] { border-color: color-mix(in srgb, #e4a324 75%, transparent); }
+.sh-panel[data-feeling="celebrate"] { border-color: color-mix(in srgb, #f5c451 80%, transparent); }
+.sh-panel[data-feeling="nope"] { border-color: color-mix(in srgb, #ff8a6b 70%, transparent); }
+.sh-panel[data-feeling="celebrate"] .sh-head { background: radial-gradient(130% 190% at 0% 0%, rgb(245 196 81 / 0.35), transparent 65%); }
+.sh-panel[data-feeling="alert"] .sh-head { background: radial-gradient(130% 190% at 0% 0%, rgb(228 163 36 / 0.3), transparent 65%); }
+.sh-launch[data-feeling="alert"] { border-color: #e4a324; animation: sh-ring 1.1s ease-out 3; }
+.sh-launch[data-feeling="celebrate"] { border-color: #f5c451; animation: sh-ring 1.1s ease-out 4; }
+@keyframes sh-ring { 0% { box-shadow: 0 0 0 0 rgb(228 163 36 / 0.6); } 100% { box-shadow: 0 0 0 12px rgb(228 163 36 / 0); } }
+
+.sh-mark { position: absolute; left: 50%; top: 45%; z-index: 2; pointer-events: none; font: 900 var(--size, 12px)/1 var(--font-display); color: var(--foreground); opacity: 0; animation: sh-drift 1.25s cubic-bezier(0.24, 1, 0.4, 1) var(--delay, 0ms) forwards; }
+.sh-mark.star { color: #e4a324; text-shadow: 0 0 8px rgb(228 163 36 / 0.8); }
+@keyframes sh-drift { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(1.15) rotate(40deg); } }
+.sh-fx-shake { animation: sh-shake 0.55s ease-in-out; }
+@keyframes sh-shake { 20%, 60% { translate: -4px 0; } 40%, 80% { translate: 4px 0; } }
+.sh-fx-jolt { animation: sh-jolt 0.5s cubic-bezier(0.34, 1.56, 0.5, 1); }
+@keyframes sh-jolt { 35% { scale: 1.2; translate: 0 -4px; } }
+.sh-fx-party { animation: sh-party 0.8s ease-in-out 3; }
+@keyframes sh-party { 25% { rotate: -9deg; translate: 0 -5px; } 75% { rotate: 9deg; translate: 0 -5px; } }
+.sh-fx-dizzy { animation: sh-dizzy 1s ease-in-out 3; }
+@keyframes sh-dizzy { 25% { rotate: 14deg; } 75% { rotate: -14deg; } }
+
+/* ============ cards, tiles, the speech bubble ============ */
+.sh-msg.bot { position: relative; }
+.sh-card { margin-top: 8px; padding: 9px 11px; background: var(--solid); border: 1px solid var(--border); border-radius: 11px; animation: rise 0.31s cubic-bezier(0.24, 1, 0.4, 1); }
+.sh-card table { width: 100%; margin-top: 7px; border-collapse: collapse; font-size: 12px; }
+.sh-card.compare table { margin-top: 0; }
+.sh-card th, .sh-card td { padding: 4px 7px; text-align: left; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.sh-card th { font-weight: 700; color: var(--muted-foreground); }
+.sh-card td { font-family: var(--font-mono); }
+.sh-card tr.differs td { background: color-mix(in srgb, #e4a324 18%, transparent); font-weight: 700; }
+.sh-card th.bad { color: var(--bad); } .sh-card th.ok { color: var(--ok); }
+.sh-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; background: var(--muted); }
+.sh-pill.on { color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, transparent); }
+.sh-pill.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
+.sh-pill.off { color: var(--muted-foreground); }
+.sh-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.sh-flags span { padding: 2px 7px; border: 1px solid var(--border-strong); border-radius: 6px; font: 600 10.5px var(--font-mono); }
+.sh-card progress { width: 100%; height: 9px; appearance: none; border: 0; border-radius: 9px; overflow: hidden; background: color-mix(in srgb, var(--bad) 55%, transparent); }
+.sh-card progress::-webkit-progress-bar { background: color-mix(in srgb, var(--bad) 55%, transparent); }
+.sh-card progress::-webkit-progress-value { background: var(--ok); transition: width 0.6s cubic-bezier(0.24, 1, 0.4, 1); }
+.sh-card progress::-moz-progress-bar { background: var(--ok); }
+.sh-card small { display: block; margin-top: 5px; font-size: 11px; color: var(--muted-foreground); }
+.sh-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 10px; }
+.sh-tiles button { display: grid; grid-template-columns: 28px 1fr; column-gap: 8px; align-items: center; padding: 9px 10px; text-align: left; color: var(--foreground); background: var(--solid); border: 1px solid var(--border); border-radius: 12px; cursor: pointer; transition: transform 0.175s cubic-bezier(0.24, 1, 0.4, 1), border-color 0.175s; animation: rise 0.41s cubic-bezier(0.24, 1, 0.4, 1) backwards; }
+.sh-tiles button:nth-child(2) { animation-delay: 0.06s; } .sh-tiles button:nth-child(3) { animation-delay: 0.12s; } .sh-tiles button:nth-child(4) { animation-delay: 0.18s; }
+.sh-tiles button:hover { transform: translateY(-2px); border-color: var(--primary); }
+.sh-tile-icon { grid-row: 1 / 3; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.sh-tile-icon .i { width: 17px; height: 17px; }
+.sh-tiles b { font-size: 12.5px; } .sh-tiles small { margin: 0; font-size: 10.5px; color: var(--muted-foreground); }
+.sh-msg:has(.sh-tiles), .sh-msg:has(.sh-card) { width: 100%; max-width: 100%; }
+.sh-bubble { position: fixed; z-index: 59; top: 76px; right: 78px; display: flex; align-items: flex-start; gap: 2px; max-width: min(300px, calc(100vw - 24px)); padding: 4px 5px 4px 4px; background: var(--solid); border: 1px solid var(--primary); border-radius: 14px 4px 14px 14px; box-shadow: 0 16px 36px rgb(0 0 0 / 0.34); animation: sh-in 0.41s cubic-bezier(0.34, 1.45, 0.5, 1); }
+.sh-bubble[hidden] { display: none; }
+.sh-bubble button { background: none; border: 0; color: var(--foreground); font: 600 12.5px/1.4 var(--font); cursor: pointer; }
+.sh-bubble #shBubbleText { padding: 6px 8px; text-align: left; }
+.sh-bubble #shBubbleClose { padding: 5px; color: var(--muted-foreground); }
+.sh-bubble .i { width: 13px; height: 13px; }
+@media (max-width: 640px) { .sh-bubble { right: 10px; top: 66px; } #shWide { display: none; } .sh-face { width: 52px; height: 52px; } }
+@media (prefers-reduced-motion: reduce) { .sh-card, .sh-tiles button, .sh-bubble, .sh-launch { animation: none !important; } .sh-mark { display: none; } .sh-panel { transition: none; } }
