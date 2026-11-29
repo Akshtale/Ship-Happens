@@ -18,7 +18,7 @@ const HELP = `Find which segment a release broke, and turn the flag off for that
   node connect/triage.js check                      test the connection (read-only)
   node connect/triage.js models                     list the models your server (or a local one) offers
   node connect/triage.js run report.json|report.csv investigate and propose (read-only)
-  node connect/triage.js rollback record.json       undo an applied change
+  node connect/triage.js rollback record.json       undo an applied change (--force: even if changed since)
   node connect/triage.js health <flag> healthy|unhealthy ["note"]
                                                     mark a flag in Flagsmith Feature Health
 
@@ -109,6 +109,11 @@ function prepareRecords(dir) {
   }
 }
 
+function printRollback({ undone, notes }) {
+  if (undone) console.log('Undone.');
+  for (const note of notes) console.log(clean(note));
+}
+
 async function run(client) {
   if (!file) throw new Error('which report? node connect/triage.js run report.json');
   if (flag('--apply') && flag('--json')) throw new Error('--json is read-only; run without it to apply.');
@@ -148,15 +153,18 @@ async function run(client) {
   if (!flag('--apply')) { console.log('\nNothing was changed. Run again with --apply to apply it after confirming.'); return 0; }
   if (blocker) { console.log(`\nNot applied: ${blocker}. Make the change through your normal process.`); return 1; }
   const health = healthTarget(client); // a bad webhook setting stops here, before anything is changed
+  // what the approval rests on: it is read again after the confirmation, and any difference stops the change
+  const { basis } = await core.readBasis(client, facts, p);
+  const moved = core.diffBasis(core.investigatedBasis(facts, p), basis, p, facts);
+  if (moved.length) { console.log(clean(`\nNot applied, and nothing was written. Changed while this was being investigated: ${moved.join('; ')}. Run again.`)); return 1; }
   if (health) console.log('\nAfter verification this also marks the flag unhealthy in Flagsmith Feature Health, with the error text (scrubbed).');
   if ((await ask(clean(`\nType the environment name (${facts.environment.name}) to apply: `))) !== facts.environment.name) { console.log('Not confirmed. Nothing was changed.'); return 0; }
 
   const dir = option('--records', 'triage-records');
   prepareRecords(dir); // no change without somewhere to keep its undo record
-  const record = await core.apply(client, facts.environment, p);
-  const saved = path.join(dir, `${record.appliedAt.replace(/[:.]/g, '-')}.json`);
-  fs.writeFileSync(saved, JSON.stringify(record, null, 2));
-  console.log(`\nApplied. Undo record: ${saved}`);
+  const saved = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+  const { record, saved: recorded } = await core.applyRecorded(client, facts.environment, p, saved, { facts, expect: basis }, (text) => console.log(clean(text)));
+  console.log(recorded ? `\nApplied. Undo record: ${saved}` : `\nApplied. ${saved} still says pending; rollback works with it, or with the copy above.`);
   const check = await core.verify(client, facts, p.feature);
   if (check.ok) {
     console.log(`Flagsmith now serves ${clean(p.feature)} OFF to all ${report.affected.length} failing users, and the healthy users are unchanged.`);
@@ -172,7 +180,7 @@ async function run(client) {
     return 0;
   }
   console.log(clean(`Flagsmith does not show the expected result. Still on for: ${check.stillOn.join(', ') || 'none'}. Healthy users changed: ${check.changed.join(', ') || 'none'}.`));
-  if ((await ask('Undo the change now? [y/N] ')).toLowerCase() === 'y') { await core.rollback(client, record); console.log('Undone.'); }
+  if ((await ask('Undo the change now? [y/N] ')).toLowerCase() === 'y') printRollback(await core.rollback(client, record));
   else console.log(`To undo: node connect/triage.js rollback ${saved}`);
   return 3;
 }
@@ -197,10 +205,17 @@ async function main() {
   if (command === 'rollback') {
     if (!file) throw new Error('which record? node connect/triage.js rollback triage-records/<file>.json');
     const record = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const environment = await client.environment();
-    if ((await ask(clean(`Undo "${record.feature} off for ${record.segment}". Type the environment name (${environment.name}) to confirm: `))) !== environment.name) { console.log('Not confirmed. Nothing was changed.'); return 0; }
-    await core.rollback(client, record);
-    console.log('Undone.');
+    const found = await core.inspectRollback(client, record); // read-only
+    const force = flag('--force');
+    if (found.action === 'none') { console.log(clean(found.message)); return 0; }
+    if (found.action === 'conflict') {
+      console.log(clean(found.message));
+      if (!force) { console.log('Not rolled back. Nothing was changed. To undo it anyway, add --force.'); return 1; }
+      console.log(clean(`--force will ${found.overwrites}.`));
+    }
+    const { name } = found.environment;
+    if ((await ask(clean(`Undo "${record.feature} off for ${record.segment}". Type the environment name (${name}) to confirm: `))) !== name) { console.log('Not confirmed. Nothing was changed.'); return 0; }
+    printRollback(await core.rollback(client, record, { force, expect: found }));
     return 0;
   }
   if (command === 'health') {

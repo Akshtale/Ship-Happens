@@ -3,7 +3,20 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { serializeIdentity } = require('../server/flagsmith');
 const { Proposals } = require('../server/proposals');
-const { hostName } = require('../server/validate');
+const { hostName, sameOrigin } = require('../server/validate');
+
+test('writes: only our own pages, also behind a proxy that rewrites Host to localhost', () => {
+  const named = new Set(['box-3000.app.github.dev']);
+  const ok = (headers, names = named) => sameOrigin({ headers }, names);
+  assert.ok(ok({ host: 'localhost:3000' }), 'curl sends no Origin');
+  assert.ok(ok({ host: 'localhost:3000', origin: 'http://localhost:3000' }));
+  assert.ok(ok({ host: 'localhost:3000', origin: 'https://box-3000.app.github.dev', 'sec-fetch-site': 'same-origin' }));
+  assert.ok(!ok({ host: 'localhost:3000', origin: 'https://box-3000.app.github.dev', 'sec-fetch-site': 'cross-site' }));
+  assert.ok(!ok({ host: 'localhost:3000', origin: 'https://other-3000.app.github.dev' }), 'another codespace is not us');
+  assert.ok(!ok({ host: 'localhost:3000', origin: 'http://localhost:5500' }), 'another local app is not named');
+  assert.ok(!ok({ host: 'localhost:3000', origin: 'https://box-3000.app.github.dev' }, new Set()), 'unnamed means refused');
+  assert.ok(!ok({ host: 'localhost:3000', origin: 'not a url' }));
+});
 
 test('whole-number traits compared with fractional thresholds are sent as floats (Flagsmith coerces conditions to the trait type)', () => {
   const body = serializeIdentity('u1', { app_version: 4, region: 'eu', deck: 7 }, new Set(['app_version']));

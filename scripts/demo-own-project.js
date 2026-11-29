@@ -30,6 +30,20 @@ module.exports = async function ownProjectRun({ flagsmith, email, password, mode
       ...process.env, FLAGSMITH_API_URL: flagsmith, FLAGSMITH_SDK_API_URL: flagsmith, FLAGSMITH_ENVIRONMENT_KEY: environment.api_key, FLAGSMITH_API_TOKEN: token, FLAGSMITH_API_KEY: '',
       AGENT_BASE_URL: model ? process.env.DEMO_MODEL_URL || 'http://localhost:11434/v1' : '', AGENT_MODEL: model || '', AGENT_REASONING_EFFORT: 'none',
     };
-    return await new Promise((resolve, reject) => execFile(process.execPath, ['connect/triage.js', 'run', 'connect/examples/incident.example.csv'], { cwd: root, env, timeout: 240000 }, (error, stdout, stderr) => (error ? reject(new Error(stderr || stdout || error.message)) : resolve(stdout))));
+    const once = (extra) => new Promise((resolve, reject) => execFile(process.execPath, ['connect/triage.js', 'run', 'connect/examples/incident.example.csv', ...extra], { cwd: root, env, timeout: 240000 }, (error, stdout, stderr) => {
+      if (!error) return resolve({ proposed: true, stdout });
+      return error.code === 2 ? resolve({ proposed: false, stdout }) : reject(new Error(stderr || stdout || error.message));
+    }));
+    const check = await new Promise((resolve, reject) => execFile(process.execPath, ['connect/triage.js', 'check'], { cwd: root, env, timeout: 60000 }, (error, stdout, stderr) => (error ? reject(new Error(stderr || stdout || error.message)) : resolve(stdout))));
+    if (model) {
+      const run = await once([]);
+      if (run.proposed) return { check, output: run.stdout, by: 'model', flags: '' };
+      // a model can miss a fix that exists. The video then shows the rules, and its caption says why.
+      console.warn('own-project run: the model proposed nothing; showing the built-in rules');
+    }
+    const rules = await once(['--rules']);
+    if (!rules.proposed) throw new Error(`the rules proposed nothing:
+${rules.stdout}`);
+    return { check, output: rules.stdout, by: model ? 'rules-after-model' : 'rules', flags: ' --rules' };
   } finally { await admin('DELETE', `/organisations/${org.id}/`); }
 };

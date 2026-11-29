@@ -1,0 +1,24 @@
+{
+  "voices": {
+    "CONTROL": { "voice": "am_michael", "speed": 1.04, "lang": "en-us", "effect": "radio" },
+    "COMPUTER": { "voice": "bf_emma", "speed": 0.98, "lang": "en-gb", "effect": "computer" },
+    "ENGINEER": { "voice": "af_heart", "speed": 1.06, "lang": "en-us", "effect": "none" }
+  },
+  "scenes": [
+    { "id": "cold", "min": 5.0, "lines": [["CONTROL", "Five crew members are losing oxygen."]] },
+    { "id": "fork", "min": 8.0, "lines": [["COMPUTER", "Good news: we can save them. Bad news: we could ruin the feature for everyone else."]] },
+    { "id": "logo", "min": 5.0, "lines": [["ENGINEER", "Ship Happens. Break it here. Not in production."]] },
+    { "id": "app", "min": 11.0, "lines": [["ENGINEER", "It's an incident response simulator powered by real, self-hosted Flagsmith. The ship isn't a cutscene. It's driven by actual flag evaluations."]] },
+    { "id": "compare", "min": 11.0, "lines": [["ENGINEER", "The flag is on for both crew members. Their traits are different. The new regulator breaks older firmware. That's who we need to protect."]] },
+    { "id": "segment", "min": 9.0, "lines": [["ENGINEER", "The legacy suits segment describes that exact group. So we don't roll back the whole release. We target the group that needs help."]] },
+    { "id": "propose", "min": 10.0, "lines": [["ENGINEER", "We propose a segment override, preview the estimated impact, and review the exact change. Nothing is applied until it's confirmed."]] },
+    { "id": "recover", "min": 12.0, "lines": [["COMPUTER", "Authorization received."], ["ENGINEER", "Flagsmith now serves the risky feature off to those five, and on to everyone else. Verified."]] },
+    { "id": "flagsmith", "min": 10.0, "lines": [["ENGINEER", "Here's the same override in Flagsmith. The incident is contained. And Flagsmith's feature health records that the release still needs fixing."]] },
+    { "id": "checkout", "min": 10.0, "lines": [["ENGINEER", "Now change the world. A checkout release breaks old app versions. Same engine, different scenario, configured with JSON."]] },
+    { "id": "agent", "min": 13.0, "lines": [["ENGINEER", "An optional local model investigates with read-only tools. Code checks the proposed segment. A human decides whether to act. The agent never receives a write tool."]] },
+    { "id": "cli", "min": 10.0, "lines": [["ENGINEER", "It's useful beyond the game. Our command line tool triages a report from your own Flagsmith project, read-only until you explicitly confirm."]] },
+    { "id": "experiment", "min": 9.0, "lines": [["ENGINEER", "We also ran a Flagsmith A B experiment. The traffic was simulated. The assignment, events and results are real."]] },
+    { "id": "skill", "min": 8.0, "lines": [["ENGINEER", "And a reusable agent skill takes a coding agent from diagnosis, through human approval, to verified recovery."]] },
+    { "id": "end", "min": 4.0, "lines": [["COMPUTER", "Next shift in seven minutes."]] }
+  ]
+}

@@ -452,18 +452,20 @@ export function createShip3D(container, { showcase = false, scene = 'space' } = 
   let hullShader, plumeShader, shadowShader, meshes;
   const hotPos = new Float32Array(MAX_SYSTEMS * 3), hotColor = new Float32Array(MAX_SYSTEMS * 3);
   spec.anchors.forEach((a, i) => hotPos.set(a, i * 3));
-  try {
-    hullShader = compile(gl, VERTEX, FRAGMENT);
-    plumeShader = compile(gl, VERTEX, PLUME_FRAGMENT);
-    shadowShader = compile(gl, VERTEX, SHADOW_FRAGMENT);
-  } catch (e) { console.warn('3D vessel unavailable:', e.message); return null; }
   const upload = (data) => {
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
     return { buffer, count: data.length / 12 };
   };
-  meshes = { parts: spec.parts().map((p) => ({ ...upload(p.data), move: p.move })), plume: spec.plumes && upload(spec.plumes()), shadow: spec.shadows && upload(buildShadows(spec.shadows)) };
+  // everything that lives on the graphics device, so it can be made again if the device is reset
+  const build = () => {
+    hullShader = compile(gl, VERTEX, FRAGMENT);
+    plumeShader = compile(gl, VERTEX, PLUME_FRAGMENT);
+    shadowShader = compile(gl, VERTEX, SHADOW_FRAGMENT);
+    meshes = { parts: spec.parts().map((p) => ({ ...upload(p.data), move: p.move })), plume: spec.plumes && upload(spec.plumes()), shadow: spec.shadows && upload(buildShadows(spec.shadows)) };
+  };
+  try { build(); } catch (e) { console.warn('3D vessel unavailable:', e.message); return null; }
   container.replaceChildren(root);
   container.__html = undefined; // setHtml's cache no longer describes this element
 
@@ -496,7 +498,7 @@ export function createShip3D(container, { showcase = false, scene = 'space' } = 
 
   function draw(now) {
     raf = 0;
-    if (!width || !height) return; // hidden (another mobile tab, or the title screen)
+    if (!width || !height || gl.isContextLost()) return; // hidden (another mobile tab, or the title screen), or reset
     const time = still ? 0 : now / 1000;
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
     alert += still ? alertTarget - alert : (alertTarget - alert) * Math.min(1, dt * 3);
@@ -559,6 +561,14 @@ export function createShip3D(container, { showcase = false, scene = 'space' } = 
     if (e.key === 'Home') { e.preventDefault(); return reset(); }
     if (!step) return;
     e.preventDefault(); userYaw += step[0]; userPitch = Math.max(-1.2, Math.min(0.9, userPitch + step[1])); request();
+  });
+
+  // a driver restart or a sleeping laptop takes the graphics device away: ask for it back and draw the model again
+  const paused = (is) => root.classList.toggle('paused', is);
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; paused(true); });
+  canvas.addEventListener('webglcontextrestored', () => {
+    try { build(); } catch (e) { console.warn('3D vessel could not be restored:', e.message); return; }
+    paused(false); resize();
   });
 
   const observer = new ResizeObserver(resize);

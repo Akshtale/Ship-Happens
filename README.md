@@ -17,7 +17,7 @@ diagnose with identity evaluation, target with segments, mitigate with an overri
 ![npm dependencies: 0](https://img.shields.io/badge/npm_dependencies-0-0f766e)
 [![License: MIT](https://img.shields.io/badge/license-MIT-334155)](LICENSE)
 
-[▶ Demo video](docs/demo/ship-happens-demo.mp4) · [Quick start](#quick-start) · [Use it on your own project](#use-it-on-your-own-project) · [How it uses Flagsmith](#how-it-uses-flagsmith) · [Hackathon tracks](#the-four-tracks) · [About](#about-the-author)
+[▶ Demo video, 2:15, narrated](docs/demo/ship-happens-demo.mp4) · [Try it live](#try-it-live) · [Quick start](#quick-start) · [Use it on your own project](#use-it-on-your-own-project) · [How it uses Flagsmith](#how-it-uses-flagsmith) · [Hackathon tracks](#the-four-tracks) · [About](#about-the-author)
 
 <img src="docs/media/playthrough.gif" alt="A recorded run of The Oxygen Crisis: the overview with a 3D spaceship, the incident brief, comparing a failing and a healthy identity, approving a segment override, and the incident report" width="100%">
 
@@ -26,6 +26,23 @@ diagnose with identity evaluation, target with segments, mitigate with an overri
 </div>
 
 ---
+
+## Judge it in two minutes
+
+| Track | The proof | Check it yourself | What it does not prove |
+|---|---|---|---|
+| **03 Build on open-source Flagsmith** | Self-hosted Flagsmith does the deciding: one command starts the stack, and an incident closes only on its evaluations. The [same triage runs on your own project](#use-it-on-your-own-project) | `docker compose up -d --build`, then `node scripts/compare-paths.js`: a global rollback takes the feature from **7** healthy users, the targeted override from **0** | A shared, local training app with no sign-in. The tool for your own project is not tested on hosted Flagsmith |
+| **02 AI agents and feature flags** | [An agent](#track-02-the-incident-agent) investigates with read-only tools, code checks who the change reaches, a person approves. It has no write tool | `node scripts/incident-agent.js oxygen-crisis --start` (works without a model too, using rules) | That the suspect flag is the cause: only applying and re-checking shows that |
+| **01 Test something real** | [A Flagsmith experiment](#track-01-the-experiment): multivariate flag, exposure and metric events, statistics computed by Flagsmith | `node scripts/simulate-players.js 240`, then the Experiments page in Flagsmith | Anything about people: the 240 players are scripted bots |
+| **04 Flagsmith agent skills** | [`flagsmith-incident-triage`](skill/flagsmith-incident-triage/SKILL.md) takes an agent from report to verified recovery with only the CLI, stopping for approval | The [measured run](docs/agent-run/run-2026-11-29.md): 11 CLI calls; 43,966 total tokens for the investigation | Token cost of apply and verify, which could not be separated. One run, one scenario |
+
+## Try it live
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Akshtale/Ship-Happens?quickstart=1)
+
+This starts the real stack (Postgres, Flagsmith and the app) in a **private codespace in your own GitHub account**, using that account's Codespaces allowance. The first start takes a few minutes; then open port **3000** from the *Ports* tab (port 8000 is the Flagsmith dashboard, with the demo sign-in listed under [Quick start](#quick-start)). Leave the ports private. No AI model runs there, so the agent uses its rules. The setup was tested locally with the proxy's requests simulated, not yet inside a real codespace.
+
+There is deliberately no shared public server: the app has no sign-in, so every visitor would be changing the same flags.
 
 ## The problem
 
@@ -142,7 +159,7 @@ The first start downloads the images and migrates Flagsmith; wait a minute or tw
 |---|---|
 | App | <http://localhost:3000> |
 | Flagsmith dashboard | <http://localhost:8000>: `captain@ship.happens` / `Str0ng-Passw0rd!` (demo only; override via `.env`, see [`.env.example`](.env.example)) |
-| Tests (needs the stack running, Node 22+) | `npm test`: 93 tests, including live Flagsmith tests of the app and of the tool on a separate project |
+| Tests (needs the stack running, Node 22+) | `npm test`: 101 tests, including live Flagsmith tests of the app and of the tool on a separate project |
 | Experiment data from simulated players | `node scripts/simulate-players.js 240`, then <http://localhost:3000/experiment.html> |
 
 Everything is bound to `127.0.0.1`. See [`SECURITY.md`](SECURITY.md).
@@ -311,7 +328,7 @@ server/     Flagsmith client, scenario engine, incident agent (model and rules),
 missions/   scenarios
 public/     dashboard, 3D views, guide, icons, themes (ES modules, CSS, WebGL)
 skill/      the Agent Skill and its demo script
-scripts/    incident agent CLI, simulated players, checks, screenshot and demo video recorders
+scripts/    incident agent CLI, simulated players, checks, screenshot recorder; scripts/trailer builds the narrated demo video
 docs/       demo video, images, Flagsmith screenshots, agent transcript
 ```
 
@@ -328,7 +345,7 @@ docs/       demo video, images, Flagsmith screenshots, agent transcript
 
 ## Known limitations
 
-The web app is a local training tool: no sign-in, one shared run per scenario, no hosted demo. Real projects use the [command-line tool](connect/README.md), which has [its own limits](connect/README.md#limits). "Approval" is a single-use ticket bound to one action, not proof of a person's identity. The blast-radius figure is a local estimate; Flagsmith decides the real outcome. The incident generator is template-driven. The agent uses a language model only if you configure one, and its results above come from one small model on small scenarios we wrote. Experiment traffic is simulated. Tested in Microsoft Edge on Windows, including a phone-sized window, not on a physical phone or other browsers.
+The web app is a local training tool: no sign-in, one shared run per scenario, no shared hosted demo. Real projects use the [command-line tool](connect/README.md), which has [its own limits](connect/README.md#limits). "Approval" is a single-use ticket bound to one action, not proof of a person's identity. The blast-radius figure is a local estimate; Flagsmith decides the real outcome. The incident generator is template-driven. The agent uses a language model only if you configure one, and its results above come from one small model on small scenarios we wrote. Experiment traffic is simulated. Tested in Microsoft Edge on Windows, including a phone-sized window, not on a physical phone or other browsers.
 
 ## About the author
 

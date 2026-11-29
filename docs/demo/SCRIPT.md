@@ -1,30 +1,35 @@
-# Demo video script
+# Demo video
 
-Video: [ship-happens-demo.mp4](ship-happens-demo.mp4), 03:18, silent with captions burned in. To add a voiceover, read each line at its time.
-Regenerate both with `node scripts/record-demo.js`.
+[ship-happens-demo.mp4](ship-happens-demo.mp4): 2:15, narrated, captions burned in. Subtitles: [ship-happens-demo.srt](ship-happens-demo.srt).
 
-| Time | Heading | Line |
+## How it was made
+
+- **Voices:** synthetic, generated on this machine with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0).
+- **Sound and music:** synthesized from scratch by [sound.py](../../scripts/trailer/sound.py). No samples or stock audio.
+- **Picture:** filmed from the running app, the self-hosted Flagsmith dashboard and the command-line tool by [capture.js](../../scripts/trailer/capture.js). Flag states, counts and command output come from the filmed run.
+- **Edited on top:** labels, cards and highlight rings. The recorder bypasses the page's Content Security Policy to draw them, so the video is not evidence about the policy. The 3D models also appear alone on a dark stage, the two-fix comparison is an animation of two outcomes measured live in Flagsmith, and the agent skill scene replays an excerpt of a [recorded run](../agent-run/run-2026-11-29.md).
+- **Cut:** time spent waiting for the model, with the real waiting time shown on screen.
+- **Simulated:** the crew, the shop's customers, and the 240 experiment players.
+
+To rebuild: see the comments at the top of the three scripts in [scripts/trailer](../../scripts/trailer/).
+
+## Narration
+
+| Time | Voice | Line |
 |---|---|---|
-| 00:02 | The problem | A release works for most users and breaks one group. Rolling it back takes the feature away from everyone. |
-| 00:08 | Ship Happens | A place to rehearse that incident, running on self-hosted Flagsmith. Every flag, segment and change is real. |
-| 00:15 | Incident brief | Each scenario maps to a real one, such as a release that breaks old clients, one region or one team. |
-| 00:25 | Identity evaluation | The app sends each identity and its traits to Flagsmith and shows only what Flagsmith returns. |
-| 00:31 | Why did they get it? | This failing user receives the new flag. The reason is STATIC: the environment default decided it. |
-| 00:37 | Compare | Next to a healthy user, the traits that differ are highlighted. Suit firmware stands out. |
-| 00:43 | Segments | A Flagsmith segment names the cohort with a rule: suit_firmware below 3. |
-| 00:49 | Segment override, with approval | Blast radius first: 5 rescued, no collateral (an estimate). The same change is shown as a Flagsmith CLI command. |
-| 00:57 | Verified by Flagsmith | Every identity is evaluated again. The report gives the root cause, the command, the rollback and the lesson. |
-| 01:05 | No redeploy | The Flagsmith tab lists the real Admin API calls behind the change. |
-| 01:21 | The self-hosted Flagsmith dashboard | The same segment override, in Flagsmith itself: legacy-suits is off, everyone else keeps the new filter. |
-| 01:30 | Feature Health | The fix is a mitigation, not a repair. Ship Happens marks the flag unhealthy in Flagsmith, with the reason, so the whole team can see it. |
-| 01:39 | A second incident: an online store | The same engine, now a checkout pipeline. Some customers cannot pay. |
-| 01:44 | Flagsmith incident agent | A model on this machine (qwen3.5:4b) investigates with read-only Flagsmith tools. It has no tool that changes anything. |
-| 02:05 | A proposal, checked by code | Code confirms the segment matches every affected user and no healthy one, and that the flag is on for them. |
-| 02:13 | A human approves every change | The agent cannot apply anything. The approval is single-use and bound to this exact change. |
-| 02:20 | Verified | Flagsmith confirms nobody is affected. Causes change between runs, so the answer cannot be memorised. |
-| 02:33 | A Flagsmith experiment | Does a guide that also highlights the panel and explains why help people diagnose? A multivariate flag splits players 50/50. |
-| 02:41 | Results computed by Flagsmith | The traffic is 240 simulated players with success rates set in a script. It proves the pipeline, not how people behave. |
-| 02:48 | On your own project | Not only these scenarios: export failing and healthy users from your logs or database, and point the tool at your Flagsmith. This is its real output on a separate test project. |
-| 02:58 | Read-only until you confirm | It proposes one segment override, warns when the cause is unconfirmed, and applies only after you type the environment name. Every change can be undone. |
-| 03:07 | Also included | An Agent Skill that runs the same triage with only the Flagsmith CLI: investigate, propose, stop for approval, apply, verify. |
-| 03:13 | Break it here, not in production | github.com/Akshtale/Ship-Happens  ·  docker compose up -d --build |
+| 0:00 | Control | Five crew members are losing oxygen. |
+| 0:05 | Ship computer | Good news: we can save them. Bad news: we could ruin the feature for everyone else. |
+| 0:13 | Engineer | Ship Happens. Break it here. Not in production. |
+| 0:18 | Engineer | It's an incident response simulator powered by real, self-hosted Flagsmith. The ship isn't a cutscene. It's driven by actual flag evaluations. |
+| 0:29 | Engineer | The flag is on for both crew members. Their traits are different. The new regulator breaks older firmware. That's who we need to protect. |
+| 0:40 | Engineer | The legacy suits segment describes that exact group. So we don't roll back the whole release. We target the group that needs help. |
+| 0:49 | Engineer | We propose a segment override, preview the estimated impact, and review the exact change. Nothing is applied until it's confirmed. |
+| 0:59 | Ship computer | Authorization received. |
+| 1:01 | Engineer | Flagsmith now serves the risky feature off to those five, and on to everyone else. Verified. |
+| 1:11 | Engineer | Here's the same override in Flagsmith. The incident is contained. And Flagsmith's feature health records that the release still needs fixing. |
+| 1:21 | Engineer | Now change the world. A checkout release breaks old app versions. Same engine, different scenario, configured with JSON. |
+| 1:31 | Engineer | An optional local model investigates with read-only tools. Code checks the proposed segment. A human decides whether to act. The agent never receives a write tool. |
+| 1:44 | Engineer | It's useful beyond the game. Our command line tool triages a report from your own Flagsmith project, read-only until you explicitly confirm. |
+| 1:54 | Engineer | We also ran a Flagsmith A B experiment. The traffic was simulated. The assignment, events and results are real. |
+| 2:03 | Engineer | And a reusable agent skill takes a coding agent from diagnosis, through human approval, to verified recovery. |
+| 2:11 | Ship computer | Next shift in seven minutes. |

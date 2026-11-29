@@ -2,6 +2,7 @@
 // Incident triage against your own Flagsmith: gather what Flagsmith decides for the users in your report, let the
 // incident agent (a model or the rules) propose one segment override, check it, and apply or undo it when asked.
 const crypto = require('crypto');
+const fs = require('fs');
 const { evaluateSegment, describeRules } = require('./segments');
 const { suggestRules } = require('./report');
 const { diagnose, words } = require('../server/agent');
@@ -36,7 +37,9 @@ async function gather(client, report) {
   });
   const [features, segments] = await Promise.all([client.all(`/projects/${environment.project}/features/`), client.all(`/projects/${environment.project}/segments/`)]);
   const signals = await gatherSignals(client, environment);
-  return { environment, identities, features, segments, signals, floats: report.floats };
+  // what was sent for each user, so that a later lookup can ask exactly the same question
+  const sent = new Map(people.map((p) => [p.id, p.traits]));
+  return { environment, identities, features, segments, signals, floats: report.floats, sent };
 }
 
 /** Pure: turn the gathered facts into the candidates an investigator may choose from, with warnings. */
@@ -140,58 +143,259 @@ const typedValue = (v) => (typeof v === 'boolean' ? { type: 'bool', boolean_valu
 /** A name as one POSIX shell argument, for the commands people copy and run. */
 const shellArg = (s) => (/^[A-Za-z0-9_.:-]+$/.test(String(s)) ? String(s) : `'${String(s).replace(/'/g, "'\\''")}'`);
 
-/** Turn one flag off for one segment. Returns the record needed to undo exactly this. */
-async function apply(client, environment, proposal) {
+// only this endpoint lists the states behind segment overrides; the environment's list leaves them out
+const overrideStates = (client, environment, featureId) => client.all(`/features/featurestates/?environment=${environment.id}&feature=${featureId}`);
+const featureSegments = (client, environment, featureId) => client.all(`/features/feature-segments/?environment=${environment.id}&feature=${featureId}`);
+const byPriority = (list) => [...list].sort((a, b) => a.priority - b.priority);
+const onOff = (enabled) => (enabled ? 'on' : 'off');
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+
+/** A flag value however Flagsmith words it, so two of them can be compared. */
+const plainValue = (v) => (v && typeof v === 'object' && v.type ? v[{ bool: 'boolean_value', int: 'integer_value' }[v.type] || 'string_value'] : v);
+const sameValue = (a, b) => JSON.stringify(typedValue(plainValue(a))) === JSON.stringify(typedValue(plainValue(b)));
+
+/** One feature's overrides, their states and its default in this environment. */
+async function readFeature(client, environment, featureId) {
+  const overrides = await featureSegments(client, environment, featureId);
+  const states = await overrideStates(client, environment, featureId);
+  const base = (await client.all(`/environments/${client.config.envKey}/featurestates/?feature=${featureId}`)).find((s) => !s.feature_segment && !s.identity);
+  return { overrides, states, base };
+}
+
+/** Segment rules without ids or ordering, which can differ although the meaning does not. */
+function ruleShape(segment) {
+  const one = (r) => JSON.stringify([r.type, (r.conditions || []).map((c) => JSON.stringify([c.operator, c.property || '', String(c.value ?? '')])).sort(), (r.rules || []).map(one).sort()]);
+  return segment ? (segment.rules || []).map(one).sort() : null;
+}
+
+const served = (flag) => (flag ? { enabled: flag.enabled, value: flag.value ?? null } : null);
+
+/** The part of a proposal's basis that the investigation itself read. */
+function investigatedBasis(facts, proposal) {
+  return {
+    blocker: writeBlocker(facts.environment),
+    segment: ruleShape(facts.segments.find((s) => s.id === proposal.segmentId)),
+    served: facts.identities.map((i) => [i.id, served(i.flags[proposal.feature])]),
+  };
+}
+
+/** Read-only. Everything a proposal rests on, as it is now. */
+async function readBasis(client, facts, proposal) {
+  const answers = await mapLimit(facts.identities, 5, async (i) => [i.id, served((await client.evaluate(i.id, (facts.sent && facts.sent.get(i.id)) || i.traits, facts.floats)).flags[proposal.feature])]);
+  // the quick reads come last: apply() plans its writes from this same copy of the feature
+  const environment = await client.environment();
+  const segment = (await client.all(`/projects/${environment.project}/segments/`)).find((s) => s.id === proposal.segmentId);
+  const feature = await readFeature(client, environment, proposal.featureId);
+  const basis = {
+    blocker: writeBlocker(environment),
+    default: feature.base ? { enabled: feature.base.enabled, value: feature.base.feature_state_value ?? null } : null,
+    segment: ruleShape(segment),
+    overrides: feature.overrides.map((o) => {
+      const state = feature.states.find((x) => x.feature_segment === o.id);
+      return { id: o.id, segment: o.segment, priority: o.priority, enabled: state ? state.enabled : null };
+    }).sort((a, b) => a.id - b.id),
+    served: answers,
+  };
+  return { basis, feature };
+}
+
+/** What differs between two bases, in words. Only the parts present in `before` are compared. */
+function diffBasis(before, after, proposal, facts) {
+  const differs = (key) => before[key] !== undefined && JSON.stringify(before[key]) !== JSON.stringify(after[key]);
+  const feature = `"${proposal.feature}"`;
+  const changes = [];
+  if (differs('blocker')) changes.push(`the environment's write rules (${after.blocker || 'writes are no longer blocked'})`);
+  if (differs('default')) {
+    const show = (d) => (d ? `${onOff(d.enabled)} with value ${JSON.stringify(d.value)}` : 'missing');
+    changes.push(`the environment default of ${feature} (was ${show(before.default)}, now ${show(after.default)})`);
+  }
+  if (differs('segment')) changes.push(after.segment ? `the rules of segment "${proposal.segment}"` : `segment "${proposal.segment}" no longer exists`);
+  if (differs('overrides')) {
+    const name = (id) => (((facts && facts.segments) || []).find((x) => x.id === id) || {}).name || `segment #${id}`;
+    const show = (list) => byPriority(list).map((o) => `${name(o.segment)} ${onOff(o.enabled)} at priority ${o.priority}`).join(', ') || 'none';
+    changes.push(`the segment overrides of ${feature} (were: ${show(before.overrides)}; now: ${show(after.overrides)})`);
+  }
+  if (differs('served')) {
+    const now = new Map(after.served);
+    const ids = before.served.filter(([id, flag]) => JSON.stringify(flag) !== JSON.stringify(now.get(id))).map(([id]) => id);
+    changes.push(`what Flagsmith serves for ${feature} to ${ids.slice(0, 8).join(', ')}${ids.length > 8 ? ` and ${ids.length - 8} more` : ''}`);
+  }
+  return changes;
+}
+
+/** Marks the undo record of a write that failed and left nothing behind. */
+const failed = (error, record) => Object.assign(error, { record: { ...record, status: 'failed' } });
+
+/**
+ * Turn one flag off for one segment. Returns the record needed to undo exactly this. With `expect` (from readBasis),
+ * nothing is written if anything differs. `onPlan` receives the pending record before the first write.
+ */
+async function apply(client, environment, proposal, { facts, expect, onPlan } = {}) {
   const blocked = writeBlocker(environment);
   if (blocked) throw new Error(`not applied: ${blocked}.`);
   const { featureId, segmentId } = proposal;
-  const baseStates = () => client.all(`/environments/${client.config.envKey}/featurestates/?feature=${featureId}`);
-  // only this endpoint lists the states behind segment overrides; the environment's list leaves them out
-  const states = () => client.all(`/features/featurestates/?environment=${environment.id}&feature=${featureId}`);
-  const overrides = await client.all(`/features/feature-segments/?environment=${environment.id}&feature=${featureId}`);
-  const record = { version: 1, environment: { id: environment.id, name: environment.name, project: environment.project }, feature: proposal.feature, featureId, segment: proposal.segment, segmentId, appliedAt: new Date().toISOString() };
+  let current;
+  if (expect) {
+    const read = await readBasis(client, facts, proposal);
+    const changes = diffBasis(expect, read.basis, proposal, facts);
+    if (changes.length) throw new Error(`not applied, and nothing was written. Changed since the proposal: ${changes.join('; ')}. Run again to investigate what is there now.`);
+    current = read.feature;
+  } else current = await readFeature(client, environment, featureId);
+  const { overrides, base } = current;
+  const states = () => overrideStates(client, environment, featureId);
   const existing = overrides.find((o) => o.segment === segmentId);
+  const state = existing && current.states.find((s) => s.feature_segment === existing.id);
+  if (existing && !state) throw new Error('Flagsmith lists an override for this segment but no feature state for it. Check it in the dashboard.');
+  if (existing && !state.enabled) throw new Error('not applied: this segment override already turns the flag off. If the failing users still get the flag, a higher-priority override or an identity override is winning.');
+  const record = {
+    version: 1, status: 'pending', environment: { id: environment.id, name: environment.name, project: environment.project }, feature: proposal.feature, featureId, segment: proposal.segment, segmentId, appliedAt: new Date().toISOString(),
+    created: !existing,
+    ...(existing ? { featureSegmentId: existing.id, featureStateId: state.id, previousEnabled: true, appliedValue: state.feature_state_value ?? null } : { defaultValue: (base && base.feature_state_value) ?? null }),
+    priorPriorities: overrides.map((o) => ({ id: o.id, segment: o.segment, priority: o.priority })),
+  };
+  if (onPlan) await onPlan(record);
+
   if (existing) {
-    const state = (await states()).find((s) => s.feature_segment === existing.id);
-    if (!state) throw new Error('Flagsmith lists an override for this segment but no feature state for it. Check it in the dashboard.');
-    if (!state.enabled) throw new Error('not applied: this segment override already turns the flag off. If the failing users still get the flag, a higher-priority override or an identity override is winning.');
-    await setOverride(client, state.id, { featureId, environmentId: environment.id, featureSegmentId: existing.id }, false);
-    return { ...record, created: false, featureSegmentId: existing.id, featureStateId: state.id, previousEnabled: true };
+    try {
+      await setOverride(client, state.id, { featureId, environmentId: environment.id, featureSegmentId: existing.id }, false);
+    } catch (e) {
+      // refused, or still visibly on; otherwise the record stays pending
+      const untouched = (e.status >= 400 && e.status < 500) || (await states().then((list) => list.some((s) => s.id === state.id && s.enabled), () => false));
+      if (untouched) throw failed(e, record);
+      throw new Error(`the override may have been turned off: check "${proposal.feature}" for segment "${proposal.segment}" in the dashboard. ${e.message}`);
+    }
+    return { ...record, status: 'applied' };
   }
-  const base = (await baseStates()).find((s) => !s.feature_segment && !s.identity);
   let created;
   try {
     created = await client.admin('POST', '/features/feature-segments/', { feature: featureId, segment: segmentId, environment: environment.id });
   } catch (e) {
-    if (e.status >= 400 && e.status < 500) throw e; // refused, so nothing of ours exists (someone else's might)
+    if (e.status >= 400 && e.status < 500) throw failed(e, record); // refused, so nothing of ours exists (someone else's might)
     // Flagsmith may have created it and lost the response: there was none for this segment before, so remove it
     try {
-      const orphan = (await client.all(`/features/feature-segments/?environment=${environment.id}&feature=${featureId}`)).find((o) => o.segment === segmentId && !overrides.some((x) => x.id === o.id));
+      const orphan = (await featureSegments(client, environment, featureId)).find((o) => o.segment === segmentId && !overrides.some((x) => x.id === o.id));
       if (orphan) await client.admin('DELETE', `/features/feature-segments/${orphan.id}/`, undefined, { ok404: true });
     } catch {
       throw new Error(`the override may be half created and could not be checked: look in the dashboard for one on "${proposal.feature}" for segment "${proposal.segment}". ${e.message}`);
     }
-    throw e;
+    throw failed(e, record);
   }
   try {
     // creating the override may already create its state; either way it ends up off, with the environment's value
-    const state = (await states()).find((s) => s.feature_segment === created.id);
-    if (state) await setOverride(client, state.id, { featureId, environmentId: environment.id, featureSegmentId: created.id }, false);
+    const made = (await states()).find((s) => s.feature_segment === created.id);
+    if (made) await setOverride(client, made.id, { featureId, environmentId: environment.id, featureSegmentId: created.id }, false);
     else await client.admin('POST', `/environments/${client.config.envKey}/featurestates/`, { feature: featureId, environment: environment.id, feature_segment: created.id, enabled: false, feature_state_value: typedValue(base && base.feature_state_value) });
     // new overrides go to the top, otherwise an older override for an overlapping segment would win
-    if (overrides.length) await client.admin('POST', '/features/feature-segments/update-priorities/', [{ id: created.id, priority: 0 }, ...[...overrides].sort((a, b) => a.priority - b.priority).map((o, i) => ({ id: o.id, priority: i + 1 }))]);
+    if (overrides.length) await client.admin('POST', '/features/feature-segments/update-priorities/', [{ id: created.id, priority: 0 }, ...byPriority(overrides).map((o, i) => ({ id: o.id, priority: i + 1 }))]);
   } catch (e) {
-    await client.admin('DELETE', `/features/feature-segments/${created.id}/`, undefined, { ok404: true }).catch(() => {});
-    throw new Error(`the override could not be completed and was removed again. ${e.message}`);
+    const removed = await client.admin('DELETE', `/features/feature-segments/${created.id}/`, undefined, { ok404: true }).then(() => true, () => false);
+    if (!removed) throw new Error(`the override could not be completed, and removing it failed too: check "${proposal.feature}" for segment "${proposal.segment}" in the dashboard. ${e.message}`);
+    throw failed(new Error(`the override could not be completed and was removed again. ${e.message}`), record);
   }
-  return { ...record, created: true, featureSegmentId: created.id };
+  // what was really stored, for rollback to compare with; if this read fails, the default value stands in
+  const stored = await states().then((list) => list.find((s) => s.feature_segment === created.id), () => null);
+  return { ...record, status: 'applied', featureSegmentId: created.id, ...(stored && { featureStateId: stored.id, appliedValue: stored.feature_state_value ?? null }) };
 }
 
-async function rollback(client, record) {
+/** Replace the file in one step, so a crash never leaves half a record. */
+function saveRecord(file, record) {
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(record, null, 2));
+  fs.renameSync(`${file}.tmp`, file);
+}
+
+/** apply() with its undo record on disk: pending before the first write, then applied or failed. */
+async function applyRecorded(client, environment, proposal, file, options = {}, log = console.log) {
+  const keep = (record) => {
+    try { saveRecord(file, record); return true; } catch (e) {
+      log(`Could not save the undo record as "${record.status}" in ${file} (${e.code || e.message}). Keep this copy:\n${JSON.stringify(record, null, 2)}`);
+      return false;
+    }
+  };
+  let pending = false;
+  let record;
+  try {
+    record = await apply(client, environment, proposal, {
+      ...options,
+      onPlan: (plan) => {
+        try { saveRecord(file, plan); } catch (e) { throw new Error(`not applied: cannot save the undo record ${file} (${e.code || e.message}). Nothing was changed.`); }
+        pending = true;
+      },
+    });
+  } catch (e) {
+    if (e.record) keep(e.record);
+    else if (pending) e.message += ` The undo record ${file} is still pending: run rollback with it to check what is there.`;
+    throw e;
+  }
+  return { record, saved: keep(record) };
+}
+
+/** Read-only. Is what the record describes still there, unchanged? action: 'undo', 'conflict' or 'none'. */
+async function inspectRollback(client, record) {
   const environment = await client.environment();
   if (!record || record.version !== 1 || record.environment.id !== environment.id) throw new Error(`this record belongs to another environment than "${environment.name}".`);
-  if (record.created) await client.admin('DELETE', `/features/feature-segments/${Number(record.featureSegmentId)}/`, undefined, { ok404: true });
-  else await setOverride(client, record.featureStateId, { featureId: record.featureId, environmentId: environment.id, featureSegmentId: record.featureSegmentId }, !!record.previousEnabled);
+  const what = `the override on "${record.feature}" for segment "${record.segment}"`;
+  const none = (message) => ({ action: 'none', environment, message });
+  if (record.status === 'failed') return none(`This record is marked failed: the change was not made, or was removed again, so there is nothing to undo. If in doubt, check ${what} in the dashboard.`);
+  const pending = record.status === 'pending';
+  const override = (await featureSegments(client, environment, record.featureId)).find((o) => o.segment === record.segmentId);
+  if (!override) return none(`There is no override on "${record.feature}" for segment "${record.segment}": it is already gone${pending ? ', or was never created' : ''}. Nothing was changed.`);
+  const state = (await overrideStates(client, environment, record.featureId)).find((s) => s.feature_segment === override.id);
+  // records from older versions of this tool carry no value to compare with
+  const value = record.appliedValue !== undefined ? record.appliedValue : record.defaultValue;
+  const unchanged = (v) => value === undefined || sameValue(v, value);
+  const same = !record.featureSegmentId || override.id === record.featureSegmentId;
+  if (pending && !record.created && same && state && state.enabled === record.previousEnabled && unchanged(state.feature_state_value)) return none(`${capital(what)} is as it was before: the pending change was never made. Nothing was changed.`);
+
+  const problems = [];
+  if (!same) problems.push(`it was replaced (its id is ${override.id}, the record has ${record.featureSegmentId})`);
+  if (!state) problems.push('it has no feature state');
+  else {
+    if (state.enabled) problems.push('it is on, not off');
+    if (!unchanged(state.feature_state_value)) problems.push(`its value is ${JSON.stringify(state.feature_state_value)}, not ${JSON.stringify(value)}`);
+  }
+  const found = { environment, override, state, fingerprint: JSON.stringify([override.id, state && state.id, state && state.enabled, state && state.feature_state_value]) };
+  if (!problems.length) return { ...found, action: 'undo' };
+  const now = state ? `${onOff(state.enabled)} with value ${JSON.stringify(state.feature_state_value)}` : 'without a state';
+  return {
+    ...found,
+    action: 'conflict',
+    message: pending
+      ? `This record is pending, and ${what} is not what this tool would have made: ${problems.join('; ')}. In the dashboard, check who made it and whether it should stay.`
+      : `${capital(what)} changed after it was applied: ${problems.join('; ')}. Check in the dashboard who changed it and why.`,
+    overwrites: record.created ? `DELETE override ${override.id}, which is now ${now}` : `turn override ${override.id}, which is now ${now}, ${onOff(record.previousEnabled).toUpperCase()}`,
+  };
+}
+
+/** After our override is deleted, put the others back where they were, unless someone has arranged them since. */
+async function restorePriorities(client, environment, record) {
+  const prior = byPriority((record.priorPriorities || []).filter((p) => p.segment !== record.segmentId));
+  if (!record.created || !prior.length) return [];
+  const before = `Before the change they were: ${prior.map((p) => `segment #${p.segment} at ${p.priority}`).join(', ')}.`;
+  const order = (list) => byPriority(list).map((o) => o.id).join();
+  try {
+    const now = (await featureSegments(client, environment, record.featureId)).filter((o) => o.segment !== record.segmentId);
+    const added = now.some((o) => !prior.some((p) => p.id === o.id));
+    const kept = prior.filter((p) => now.some((o) => o.id === p.id)); // deleted ones are skipped
+    if (added || order(now) !== order(kept)) return [`The priorities of the other overrides were not restored, because overrides were ${added ? 'added' : 'reordered'} since. ${before} Check the order in the dashboard.`];
+    if (kept.every((p) => now.find((o) => o.id === p.id).priority === p.priority)) return [];
+    await client.admin('POST', '/features/feature-segments/update-priorities/', kept.map((p) => ({ id: p.id, priority: p.priority })));
+    return [];
+  } catch (e) {
+    return [`The override is undone, but the other priorities could not be restored. ${before} ${e.message}`];
+  }
+}
+
+/** Undo a record. Refuses if someone changed the override since, unless `force`. `expect` is what the person was shown. */
+async function rollback(client, record, { force = false, expect } = {}) {
+  const found = await inspectRollback(client, record);
+  if (expect && (found.action !== expect.action || found.fingerprint !== expect.fingerprint)) throw new Error('not rolled back, and nothing was changed: the override changed while you were confirming. Run rollback again.');
+  if (found.action === 'none') return { undone: false, notes: [found.message] };
+  if (found.action === 'conflict' && !force) throw new Error(`not rolled back, and nothing was changed. ${found.message}`);
+  const { environment, override, state } = found;
+  if (record.created) await client.admin('DELETE', `/features/feature-segments/${Number(override.id)}/`, undefined, { ok404: true });
+  else if (!state) throw new Error('not rolled back: this override has no feature state to change. Repair it in the dashboard.');
+  else await setOverride(client, state.id, { featureId: record.featureId, environmentId: environment.id, featureSegmentId: override.id }, !!record.previousEnabled);
+  return { undone: true, notes: await restorePriorities(client, environment, record) };
 }
 
 /**
@@ -205,4 +409,4 @@ async function verify(client, facts, feature) {
   return { ok: !stillOn.length && !changed.length, stillOn, changed };
 }
 
-module.exports = { gather, shortlist, investigate, apply, rollback, verify, writeBlocker, assertNothingIsStored, shellArg };
+module.exports = { gather, shortlist, investigate, apply, applyRecorded, rollback, inspectRollback, investigatedBasis, readBasis, diffBasis, verify, writeBlocker, assertNothingIsStored, shellArg };

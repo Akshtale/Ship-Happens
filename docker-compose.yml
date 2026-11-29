@@ -20,7 +20,7 @@ services:
     image: flagsmith/flagsmith:2.295.2          # pinned; bump deliberately
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-password}@db:5432/flagsmith
-      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,flagsmith"
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,flagsmith}
       ENVIRONMENT: production
       ALLOW_REGISTRATION_WITHOUT_INVITE: "True"   # lets the bridge create the demo admin on first boot
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-ship-happens-demo-only-change-me}
