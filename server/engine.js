@@ -17,6 +17,7 @@ const SEG_OPS = {
 };
 const HINT_COST = 40;
 const OP_TEXT = { lt: '<', lte: '<=', gt: '>', gte: '>=', eq: '=', neq: '!=' };
+const floatCache = new WeakMap(); // not kept on the mission: the Director saves missions as JSON, where a Set becomes {}
 const OPS = { lt: (a, b) => a < b, lte: (a, b) => a <= b, gt: (a, b) => a > b, gte: (a, b) => a >= b, eq: (a, b) => a === b, neq: (a, b) => a !== b };
 
 /**
@@ -69,6 +70,7 @@ function validateMission(m, file) {
   const systems = new Set(m.systems.map((s) => s.id)); const ids = new Set();
   for (const p of m.population) { if (typeof p.id !== 'string' || !p.traits || typeof p.traits !== 'object') bad('every population entry needs "id" and "traits"'); if (ids.has(p.id)) bad(`duplicate identity "${p.id}"`); ids.add(p.id); }
   for (const sg of m.segments) for (const c of sg.conditions || bad(`segment "${sg.name}" needs "conditions"`)) if (!SEG_OPS[c.operator]) bad(`segment "${sg.name}" uses unsupported operator "${c.operator}"`);
+  for (const f of m.features) if (typeof f.enabled !== 'boolean') bad(`feature "${f.name}" needs boolean "enabled"`);
   for (const f of m.failures) {
     if (!features.has(f.feature)) bad(`failure "${f.id}" references unknown feature "${f.feature}"`);
     if (!systems.has(f.system)) bad(`failure "${f.id}" references unknown system "${f.system}"`);
@@ -76,7 +78,13 @@ function validateMission(m, file) {
     if (typeof f.whenEnabled !== 'boolean') bad(`failure "${f.id}" needs boolean "whenEnabled"`);
   }
   for (const b of m.benefits) if (!features.has(b.feature)) bad(`benefit references unknown feature "${b.feature}"`);
-  if (m.solution && m.solution.segment && !segments.has(m.solution.segment)) bad(`solution references unknown segment "${m.solution.segment}"`);
+  const fix = m.solution; // the hints, the verdict and the Director's self-check all use it
+  if (!fix || typeof fix !== 'object') bad('missing "solution" ({ segment, feature, enabled })');
+  if (!segments.has(fix.segment)) bad(`solution references unknown segment "${fix.segment}"`);
+  if (!features.has(fix.feature)) bad(`solution references unknown feature "${fix.feature}"`);
+  if (typeof fix.enabled !== 'boolean') bad('"solution" needs boolean "enabled"');
+  if (!m.debrief || ['S', 'B', 'F'].some((k) => typeof m.debrief[k] !== 'string' || !m.debrief[k])) bad('"debrief" needs text for "S", "B" and "F"');
+  for (const k of ['briefing', 'hints']) if (m[k] !== undefined && !Array.isArray(m[k])) bad(`"${k}" must be an array`);
   const variantIds = new Set(['base']);
   for (const v of m.variants || []) {
     if (!v || !/^[a-z0-9-]{1,30}$/.test(v.id) || variantIds.has(v.id)) bad('every variant needs a unique lowercase "id" (not "base")');
@@ -106,6 +114,42 @@ class Engine {
     this.runs = {};       // missionId -> run state
     this.cache = {};      // missionId -> { at, snapshot }
     this.lastVariant = {}; // missionId -> root cause used by the latest run
+    this.locks = new Map(); // missionId -> the last queued write
+  }
+
+  /**
+   * Start, reset and apply for one mission run one at a time, in the order asked. Only those three public methods take
+   * the lock, and nothing running under it calls any of them, so it cannot deadlock.
+   */
+  locked(mId, work) {
+    const turn = (this.locks.get(mId) || Promise.resolve()).then(work);
+    this.locks.set(mId, turn.catch(() => {})); // a failure does not block the next in line
+    return turn;
+  }
+
+  provision(m) { return this.locked(m.id, () => this.provisionNow(m)); }
+
+  start(mId, player, requested) { return this.locked(mId, () => this.startNow(mId, player, requested)); }
+
+  async apply(mId, a) {
+    const run = this.runs[mId]; const token = run.token;
+    return this.locked(mId, () => {
+      // a change approved for one run must not land on the run that an earlier-queued reset or start put in its place
+      if (this.runs[mId] !== run || run.token !== token) throw new HttpError(409, 'The mission was reset or restarted first. Nothing was applied.');
+      return this.applyNow(mId, a);
+    });
+  }
+
+  /** Every item of a paginated list. Pages are requested by number, never by following a URL from the response. */
+  async listAll(path) {
+    const out = [];
+    for (let page = 1; page <= 100; page++) {
+      const data = await this.fs.admin('GET', `${path}${path.includes('?') ? '&' : '?'}page=${page}&page_size=100`);
+      if (Array.isArray(data)) return data;
+      out.push(...data.results);
+      if (!data.next) return out;
+    }
+    throw new Error(`more than 10,000 results from ${path.split('?')[0]}`);
   }
 
   /** The mission as the current run sees it: the base definition, or one of its alternative root causes. */
@@ -120,27 +164,27 @@ class Engine {
   }
 
   // ---------- provisioning (idempotent; also used as RESET) ----------
-  async provision(m) {
+  async provisionNow(m) {
     const A = (...a) => this.fs.admin(...a);
     const listed = await A('GET', `/projects/?organisation=${this.orgId}`);
     let proj = (Array.isArray(listed) ? listed : listed.results || []).find((p) => p.name === PROJECT_NAME);
     if (!proj) proj = await A('POST', '/projects/', { name: PROJECT_NAME, organisation: this.orgId });
 
-    let envs = (await A('GET', `/environments/?project=${proj.id}`)).results;
+    const envs = await this.listAll(`/environments/?project=${proj.id}`);
     let env = envs.find((e) => e.name === m.id);
     if (!env) env = await A('POST', '/environments/', { name: m.id, project: proj.id });
 
     const ctx = { projectId: proj.id, envId: env.id, envKey: env.api_key, featureIds: {}, segmentIds: {} };
 
     // features
-    const have = (await A('GET', `/projects/${proj.id}/features/?page_size=200`)).results;
+    const have = await this.listAll(`/projects/${proj.id}/features/`);
     for (const f of m.features) {
       let feat = have.find((x) => x.name === f.name);
       if (!feat) feat = await A('POST', `/projects/${proj.id}/features/`, { name: f.name, description: f.description, initial_value: f.value || null, default_enabled: f.enabled, type: 'STANDARD' });
       ctx.featureIds[f.name] = feat.id;
     }
     // segments
-    const segs = (await A('GET', `/projects/${proj.id}/segments/?page_size=200`)).results;
+    const segs = await this.listAll(`/projects/${proj.id}/segments/`);
     for (const s of m.segments) {
       let seg = segs.find((x) => x.name === s.name);
       if (!seg) {
@@ -190,7 +234,7 @@ class Engine {
       for (const fsg of fsegs) await this.fs.admin('DELETE', `/features/feature-segments/${fsg.id}/`);
     }
     // identity overrides are removed above; env-level enabled state and value go back to the initial values
-    const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?page_size=200`)).results;
+    const states = await this.listAll(`/environments/${c.envKey}/featurestates/`);
     // identity overrides are NOT in the environment-wide list: ask each identity for its own feature states. Only the
     // mission's own population can affect the incident, so other identities (every experiment player gets one) are
     // skipped: otherwise each new player would make every start slower.
@@ -215,10 +259,10 @@ class Engine {
 
   // Traits that scenarios compare against a fractional threshold must reach Flagsmith as floats (see flagsmith.js).
   floatProps(m) {
-    if (!m._floatProps) {
-      m._floatProps = new Set(m.segments.flatMap((sg) => sg.conditions).filter((c) => /^-?\d+\.\d+$/.test(String(c.value))).map((c) => c.property));
+    if (!floatCache.has(m)) {
+      floatCache.set(m, new Set(m.segments.flatMap((sg) => sg.conditions).filter((c) => /^-?\d+\.\d+$/.test(String(c.value))).map((c) => c.property)));
     }
-    return m._floatProps;
+    return floatCache.get(m);
   }
 
   // ---------- evaluation: the simulated world reads REAL Flagsmith state ----------
@@ -248,7 +292,7 @@ class Engine {
   // Everything a player (or an agent) may look at, mirroring what the Flagsmith UI shows.
   async console(mId) {
     const m = this.active(mId); const c = this.use(mId);
-    const states = (await this.fs.admin('GET', `/environments/${c.envKey}/featurestates/?page_size=200`)).results;
+    const states = await this.listAll(`/environments/${c.envKey}/featurestates/`);
     const fsegs = [];
     const overrideStates = [];
     for (const f of m.features) { // the override list does not say which flag it belongs to, so ask flag by flag
@@ -257,7 +301,7 @@ class Engine {
       fsegs.push(...found);
       if (found.length) overrideStates.push(...(await this.segmentStates(c, id)));
     }
-    const segs = (await this.fs.admin('GET', `/projects/${c.projectId}/segments/?page_size=200`)).results;
+    const segs = await this.listAll(`/projects/${c.projectId}/segments/`);
     const features = m.features.map((f) => {
       const id = c.featureIds[f.name];
       const base = states.find((s) => s.feature === id && !s.feature_segment && !s.identity);
@@ -281,8 +325,8 @@ class Engine {
    * /featurestates/ list leaves segment overrides out.
    */
   async segmentStates(c, featureId) {
-    const found = await this.fs.admin('GET', `/features/featurestates/?environment=${c.envId}&feature=${featureId}&page_size=200`);
-    return (found.results || found).filter((s) => s.feature_segment);
+    const found = await this.listAll(`/features/featurestates/?environment=${c.envId}&feature=${featureId}`);
+    return found.filter((s) => s.feature_segment);
   }
 
   /** The project's Feature Health webhook, created the first time it is needed. */
@@ -322,12 +366,12 @@ class Engine {
     } catch (e) { console.warn(`Feature Health not cleared: ${e.message}`); }
   }
 
-  async apply(mId, a) {
+  async applyNow(mId, a) {
     const m = this.active(mId); const c = this.use(mId); const run = this.runs[mId];
     if (!m.features.find((f) => f.name === a.feature)) throw new HttpError(400, 'Unknown feature');
     const fid = c.featureIds[a.feature];
     const before = await this.snapshot(mId, true);
-    let desc; let createdFsg = null;
+    let desc; let createdFsg = null; let creatingFor = null; // the segment whose new override is being created
     const calls = []; // the real Admin API requests behind this change, shown to the player
     const admin = (method, path, body, opts) => { calls.push(`${method} /api/v1${path.split('?')[0]}`); return this.fs.admin(method, path, body, opts); };
     try {
@@ -343,6 +387,7 @@ class Engine {
       const existing = (await admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${fid}`)).results.find((x) => x.segment === sid);
       let fsgId = existing && existing.id;
       if (!fsgId) {
+        creatingFor = sid;
         const created = await admin('POST', '/features/feature-segments/', { feature: fid, segment: sid, environment: c.envId, priority: 0 });
         fsgId = created.id; createdFsg = created.id;
       }
@@ -364,6 +409,11 @@ class Engine {
     } else throw new HttpError(400, 'Unknown action type');
     } catch (e) {
       if (e instanceof HttpError) throw e;
+      // the override may exist even though its creation never answered (not after a refusal: that one is not ours)
+      if (creatingFor && !createdFsg && !/-> 4dd/.test(String(e.message))) {
+        const found = await this.fs.admin('GET', `/features/feature-segments/?environment=${c.envId}&feature=${fid}`).then((r) => r.results.find((x) => x.segment === creatingFor)).catch(() => null);
+        if (found) createdFsg = found.id;
+      }
       // a write may have succeeded even though its response was lost: read the real state before reporting anything
       const outcome = await this.reconcile(m, c, a, fid).catch(() => 'uncertain');
       if (createdFsg && outcome !== 'applied') await this.fs.admin('DELETE', `/features/feature-segments/${createdFsg}/`, undefined, { ok404: true }).catch(() => {}); // no half-made override
@@ -396,7 +446,7 @@ class Engine {
   }
 
   // ---------- simulation clock, health, verdict ----------
-  async start(mId, player, requested) {
+  async startNow(mId, player, requested) {
     const run = this.runs[mId];
     const variant = pickVariant(this.missions[mId], requested, this.lastVariant[mId]);
     await this.resetState(this.missions[mId]);

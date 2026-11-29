@@ -8,21 +8,22 @@
   --blue: #0c2440; --blue-line: #b8d6ff; --blue-soft: rgb(184 214 255 / 0.15); --leather: #0d141d; }
 
 .mn-defs { position: absolute; }
-dialog#dlgHelp, dialog#dlgHelp:has(.wide) { width: min(1280px, calc(100% - 16px)); max-width: calc(100% - 16px); height: min(800px, calc(100dvh - 12px)); max-height: calc(100dvh - 12px); overflow: hidden; color: #e9edf2; border: 1px solid rgb(255 255 255 / 0.1); border-radius: 18px;
-  background: radial-gradient(120% 90% at 50% 0%, #2d3a49, #10161e 70%); }
-#dlgHelp::backdrop { background: rgb(3 6 10 / 0.72); }
-#dlgHelp .mn-book { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr) auto; height: 100%; }
+/* No window around it: the book floats over the dimmed app, with its controls as small pieces of glass. */
+dialog#dlgHelp, dialog#dlgHelp:has(.wide) { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; padding: 0; overflow: hidden; color: #eef2f6; background: transparent; border: 0; border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#dlgHelp::backdrop { background: radial-gradient(110% 90% at 50% 38%, rgb(38 52 68 / 0.82), rgb(3 6 10 / 0.9) 72%); -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); }
+#dlgHelp .mn-book { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr) auto; width: min(1240px, 100%); height: min(840px, 100%); margin: auto; position: absolute; inset: 0; padding: 6px 8px 8px; }
 
-.mn-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
-.mn-top .mn-label { font: 700 10.5px/1 var(--font-mono); letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.65; }
-.mn-top h2 { flex: 1; margin: 0; font-family: var(--font-display); font-size: 16px; }
-.mn-top button, .mn-foot button { color: #e9edf2; background: rgb(255 255 255 / 0.09); border: 1px solid rgb(255 255 255 / 0.18); border-radius: 999px; padding: 6px 15px; font: 700 12.5px/1 var(--font); cursor: pointer; transition: background 0.2s, transform 0.2s var(--spring); }
-.mn-top button:hover, .mn-foot button:hover:not(:disabled) { background: rgb(255 255 255 / 0.18); transform: translateY(-1px); }
+.mn-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 6px 4px 12px; pointer-events: none; }
+.mn-top > * { pointer-events: auto; }
+.mn-top .mn-label { font: 700 10.5px/1 var(--font-mono); letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.7; }
+.mn-top h2 { flex: 1; margin: 0; font-family: var(--font-display); font-size: 17px; text-shadow: 0 2px 12px rgb(0 0 0 / 0.6); }
+.mn-top button, .mn-foot button { color: #eef2f6; background: rgb(20 28 38 / 0.62); border: 1px solid rgb(255 255 255 / 0.2); border-radius: 999px; padding: 8px 17px; font: 700 12.5px/1 var(--font); cursor: pointer; box-shadow: 0 8px 22px rgb(0 0 0 / 0.35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.mn-top button:hover, .mn-foot button:hover:not(:disabled) { background: rgb(52 68 88 / 0.85); transform: translateY(-1px); }
 .mn-foot button:disabled { opacity: 0.35; cursor: default; }
-.mn-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 8px 14px 9px; }
-.mn-foot output { font: 700 11.5px/1 var(--font-mono); opacity: 0.75; white-space: nowrap; }
-.mn-foot progress { flex: 1; height: 4px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: rgb(255 255 255 / 0.14); }
-.mn-foot progress::-webkit-progress-bar { background: rgb(255 255 255 / 0.14); }
+.mn-foot { grid-column: 1 / -1; justify-self: center; width: min(720px, 100%); display: flex; align-items: center; gap: 14px; padding: 14px 4px 4px; }
+.mn-foot output { font: 700 11.5px/1 var(--font-mono); opacity: 0.8; white-space: nowrap; }
+.mn-foot progress { flex: 1; height: 4px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: rgb(255 255 255 / 0.18); }
+.mn-foot progress::-webkit-progress-bar { background: rgb(255 255 255 / 0.18); }
 .mn-foot progress::-webkit-progress-value { background: #35d6b0; transition: width 0.5s var(--ease); }
 .mn-foot progress::-moz-progress-bar { background: #35d6b0; }
 
@@ -63,20 +64,32 @@ dialog#dlgHelp, dialog#dlgHelp:has(.wide) { width: min(1280px, calc(100% - 16px)
 .mn-page.mn-void::before, .mn-page.mn-cover-page::before { content: none; }
 .mn-page.mn-hold { visibility: hidden; }
 
-/* ---------------- the turning leaf ---------------- */
-.mn-under, .mn-leaf { position: absolute; top: 0; bottom: 0; width: 50%; color: var(--ink); pointer-events: none; }
-.mn-under { z-index: 4; } .mn-under.left, .mn-leaf.left { left: 0; } .mn-under.right, .mn-leaf.right { left: 50%; }
-.mn-under > .mn-page, .mn-face > .mn-page { height: 100%; }
-.mn-under.blank { visibility: hidden; }
-.mn-leaf { z-index: 5; transform-style: preserve-3d; }
+/* ---------------- the turning leaf (see js/pageturn.js) ---------------- */
+.mn-under, .mn-leaf, .mn-cast { position: absolute; top: 0; bottom: 0; width: 50%; pointer-events: none; }
+.mn-under { z-index: 3; color: var(--ink); } .mn-under.left, .mn-cast.left { left: 0; } .mn-under.right, .mn-cast.right { left: 50%; }
+.mn-leaf.left { left: 0; } .mn-leaf.right { left: 50%; }
+.mn-under > .mn-page { height: 100%; }
+.mn-cast { z-index: 4; opacity: 0; border-radius: 5px; }
+.mn-cast.left { transform-origin: right center; background: linear-gradient(270deg, rgb(0 0 0 / 0.55), transparent 78%); }
+.mn-cast.right { transform-origin: left center; background: linear-gradient(90deg, rgb(0 0 0 / 0.55), transparent 78%); }
+.mn-leaf { z-index: 5; transform-style: preserve-3d; color: var(--ink); }
 .mn-leaf.right { transform-origin: left center; } .mn-leaf.left { transform-origin: right center; }
-.mn-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 0 34px rgb(0 0 0 / 0.38); }
-.mn-face.back { transform: rotateY(180deg); }
-.mn-shade { position: absolute; inset: 0; opacity: 0; pointer-events: none; border-radius: inherit; }
-.mn-leaf.right .front .mn-shade, .mn-leaf.left .back .mn-shade { background: linear-gradient(90deg, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.12) 35%, rgb(255 255 255 / 0.12) 72%, rgb(0 0 0 / 0.3)); }
-.mn-leaf.right .back .mn-shade, .mn-leaf.left .front .mn-shade { background: linear-gradient(270deg, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.12) 35%, rgb(255 255 255 / 0.12) 72%, rgb(0 0 0 / 0.3)); }
+.mn-strip { position: absolute; top: 0; bottom: 0; transform-style: preserve-3d; }
+.mn-leaf.right .mn-strip { left: 0; transform-origin: left center; } .mn-leaf.left .mn-strip { right: 0; transform-origin: right center; }
+.mn-leaf.right > .mn-strip .mn-strip { left: 100%; } .mn-leaf.left > .mn-strip .mn-strip { left: auto; right: 100%; }
+/* each slice shows its own narrow window onto a whole page; the extra fraction of a pixel hides the seams */
+.mn-slice { position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% + 0.8px); overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.mn-slice.back { transform: rotateY(180deg); }
+.mn-slice > .mn-page { position: absolute; top: 0; height: 100%; }
+.mn-shade { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: #000; }
+.mn-slice .mn-hardcover { height: 100%; box-shadow: none; }
 
-/* ---------------- the covers: cloth boards, gold stamping, and the thickness of the pages between them ---------------- */
+/* a page that can be taken hold of; text that is worth copying stays selectable */
+.mn-page:not(.mn-void) { cursor: grab; }
+.mn-pages.holding, .mn-pages.holding * { cursor: grabbing !important; }
+.mn-pages { -webkit-user-select: none; user-select: none; touch-action: pan-y; }
+.mn-pages pre, .mn-pages code { -webkit-user-select: text; user-select: text; cursor: auto; }
+
 .mn-hardcover { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 26px; text-align: center; color: #e8d9a8; cursor: pointer;
   background: radial-gradient(90% 70% at 40% 25%, #2b4560, #152333 75%); transition: filter 0.25s; }
 .mn-hardcover:hover { filter: brightness(1.12); }
@@ -100,7 +113,6 @@ dialog#dlgHelp, dialog#dlgHelp:has(.wide) { width: min(1280px, calc(100% - 16px)
 .mn-hardcover li b { font-size: 12.5px; color: #f6ecc9; } .mn-hardcover li small { font-size: 11px; opacity: 0.8; }
 .mn-bars { display: flex; align-items: stretch; gap: 2px; height: 26px; margin-top: 4px; padding: 4px 8px; background: #e8e0c4; border-radius: 3px; }
 .mn-bars i { width: 2px; background: #14181e; } .mn-bars i:nth-child(3n) { width: 1px; } .mn-bars i:nth-child(5n) { width: 4px; } .mn-bars i:nth-child(7n) { width: 3px; }
-.mn-leaf .mn-hardcover { height: 100%; box-shadow: none; }
 @media (max-height: 700px) { .mn-hardcover { gap: 7px; padding: 20px; } .mn-emblem { width: 88px; height: 88px; } .mn-emblem img { width: 56px; } .mn-hardcover em { margin-top: 8px; } .mn-hardcover u { margin-top: 6px; } .mn-hardcover ol { gap: 5px; } .mn-hardcover li { padding: 4px 9px; } .mn-bars { height: 22px; } }
 
 /* ---------------- section division and type ---------------- */
@@ -270,8 +282,8 @@ dialog#dlgHelp, dialog#dlgHelp:has(.wide) { width: min(1280px, calc(100% - 16px)
 @media (prefers-reduced-motion: reduce) { .mn-spread.slide-next, .mn-spread.slide-back { animation: none; } .mn-corner, .mn-cards li, .mn-toc li { transition: none; } }
 
 @media (max-width: 860px) {
-  dialog#dlgHelp, dialog#dlgHelp:has(.wide) { height: calc(100dvh - 10px); width: calc(100% - 10px); max-width: calc(100% - 10px); }
-  #dlgHelp .mn-book { grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
+  #dlgHelp .mn-book { grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100%; padding: 4px 5px 6px; }
+  .mn-top { padding-bottom: 6px; } .mn-foot { padding-top: 8px; }
   #dlgHelp .mn-tabs { grid-column: 1; grid-row: 2; flex-direction: row; overflow-x: auto; padding: 0 10px; }
   .mn-tabs button { flex: none; min-width: 0; border-radius: 9px 9px 0 0; }
   .mn-tabs button::before { top: auto; right: 0; width: auto; height: 3px; }
@@ -294,3 +306,9 @@ dialog#dlgHelp, dialog#dlgHelp:has(.wide) { width: min(1280px, calc(100% - 16px)
   .mn-top .mn-label { display: none; }
 }
 #dlgHelp:focus, #dlgHelp:focus-visible { outline: none; }
+
+/* ---- the brand on the covers ---- */
+.mn-cover-mark { width: clamp(104px, 19vh, 160px); height: auto; flex: none; filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.45)); }
+.mn-cover-word { width: min(270px, 70%); height: auto; flex: none; margin-top: 6px; filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.35)); }
+.mn-cover-patch { width: clamp(64px, 12vh, 100px); height: auto; flex: none; margin-top: 4px; filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.45)); }
+@media (max-height: 700px) { .mn-cover-mark { width: 96px; } .mn-cover-word { width: 210px; } .mn-cover-patch { width: 58px; } .mn-hardcover.back ol { gap: 4px; } .mn-hardcover.back .mn-bars { display: none; } }

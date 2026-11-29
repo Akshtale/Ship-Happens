@@ -6,6 +6,7 @@
 //   --rules   use the built-in rules even when a model is configured
 // Nothing is changed unless you type "y". Needs the stack running (docker compose up -d).
 const readline = require('node:readline');
+const { shellArg } = require('../connect/core');
 const BRIDGE = process.env.BRIDGE_URL || 'http://localhost:3000';
 const args = process.argv.slice(2);
 const mission = args.find((a) => !a.startsWith('--')) || 'oxygen-crisis';
@@ -16,7 +17,7 @@ async function api(method, path, body) {
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
-const cli = (a) => `flagsmith flag ${a.type === 'remove_override' ? 'delete' : 'update'} ${a.feature}${a.type === 'remove_override' ? '' : a.enabled ? ' --enable' : ' --disable'} --segment ${a.segment} --yes`;
+const cli = (a) => `flagsmith flag ${a.type === 'remove_override' ? 'delete' : 'update'} ${shellArg(a.feature)}${a.type === 'remove_override' ? '' : a.enabled ? ' --enable' : ' --disable'} --segment ${shellArg(a.segment)} --yes`;
 
 (async () => {
   if (args.includes('--start')) await api('POST', `/missions/${mission}/start`, { variant: 'random' });

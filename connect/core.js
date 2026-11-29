@@ -137,6 +137,9 @@ const setOverride = (client, stateId, ids, enabled) => client.admin('PATCH', `/f
 
 const typedValue = (v) => (typeof v === 'boolean' ? { type: 'bool', boolean_value: v } : Number.isInteger(v) ? { type: 'int', integer_value: v } : { type: 'unicode', string_value: v === null || v === undefined ? '' : String(v) });
 
+/** A name as one POSIX shell argument, for the commands people copy and run. */
+const shellArg = (s) => (/^[A-Za-z0-9_.:-]+$/.test(String(s)) ? String(s) : `'${String(s).replace(/'/g, "'\\''")}'`);
+
 /** Turn one flag off for one segment. Returns the record needed to undo exactly this. */
 async function apply(client, environment, proposal) {
   const blocked = writeBlocker(environment);
@@ -156,7 +159,20 @@ async function apply(client, environment, proposal) {
     return { ...record, created: false, featureSegmentId: existing.id, featureStateId: state.id, previousEnabled: true };
   }
   const base = (await baseStates()).find((s) => !s.feature_segment && !s.identity);
-  const created = await client.admin('POST', '/features/feature-segments/', { feature: featureId, segment: segmentId, environment: environment.id });
+  let created;
+  try {
+    created = await client.admin('POST', '/features/feature-segments/', { feature: featureId, segment: segmentId, environment: environment.id });
+  } catch (e) {
+    if (e.status >= 400 && e.status < 500) throw e; // refused, so nothing of ours exists (someone else's might)
+    // Flagsmith may have created it and lost the response: there was none for this segment before, so remove it
+    try {
+      const orphan = (await client.all(`/features/feature-segments/?environment=${environment.id}&feature=${featureId}`)).find((o) => o.segment === segmentId && !overrides.some((x) => x.id === o.id));
+      if (orphan) await client.admin('DELETE', `/features/feature-segments/${orphan.id}/`, undefined, { ok404: true });
+    } catch {
+      throw new Error(`the override may be half created and could not be checked: look in the dashboard for one on "${proposal.feature}" for segment "${proposal.segment}". ${e.message}`);
+    }
+    throw e;
+  }
   try {
     // creating the override may already create its state; either way it ends up off, with the environment's value
     const state = (await states()).find((s) => s.feature_segment === created.id);
@@ -189,4 +205,4 @@ async function verify(client, facts, feature) {
   return { ok: !stillOn.length && !changed.length, stillOn, changed };
 }
 
-module.exports = { gather, shortlist, investigate, apply, rollback, verify, writeBlocker, assertNothingIsStored };
+module.exports = { gather, shortlist, investigate, apply, rollback, verify, writeBlocker, assertNothingIsStored, shellArg };

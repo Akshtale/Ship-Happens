@@ -4,6 +4,7 @@
 import { $, reducedMotion } from './util.js';
 import { icon } from './icons.js';
 import { createShip3D } from './ship3d.js';
+import { makeLeaf, dragProgress, shouldFinish } from './pageturn.js';
 import * as art from './manual-art.js';
 
 const note = (kind, text) => `<aside class="mn-note ${kind}"><span class="mn-sign" aria-hidden="true">${kind === 'Note' ? 'i' : '!'}</span><div><b>${kind}</b><p>${text}</p></div></aside>`;
@@ -22,7 +23,7 @@ export const CHAPTERS = [
     right: `${head('0', 'Contents', 'manual')}<ol class="mn-toc">${[
       [1, 'inspect', 'Before you fly', 'What is real, and how to read notices'], [2, 'overview', 'The vessel', '3D model and control room'], [3, 'shield', 'Triage checklist', 'The normal procedure'], [4, 'flag', 'Flagsmith systems', 'How a flag is decided'],
       [5, 'pulse', 'Non-normal procedures', 'When it goes wrong'], [6, 'spark', 'The incident agent', 'What it can and cannot prove'], [7, 'code', 'Your own vessel', 'Use it on your project'], [8, 'help', 'Appendix', 'Controls and terms'],
-    ].map(([n, i, name, text]) => `<li data-goto="${n}"><span class="mn-ico">${icon(i)}</span><span><b>${name}</b><small>${text}</small></span><i></i><em>${n}-1</em></li>`).join('')}</ol><p class="mn-hint">Turn pages with the arrow keys, a page corner, a swipe or the tabs. The incident clock keeps running.</p>`,
+    ].map(([n, i, name, text]) => `<li data-goto="${n}"><span class="mn-ico">${icon(i)}</span><span><b>${name}</b><small>${text}</small></span><i></i><em>${n}-1</em></li>`).join('')}</ol><p class="mn-hint">Grab a page and pull it across, or use a corner, the arrow keys or the tabs. The incident clock keeps running.</p>`,
   },
   {
     code: '1', tab: 'Intro', title: 'Before you fly', hue: 'b',
@@ -51,8 +52,8 @@ export const CHAPTERS = [
   },
   {
     code: '6', tab: 'Agent', title: 'The incident agent', hue: 'c',
-    left: `${head('6', 'The incident agent', 'spark')}${art.agentLoop()}<p>With a model configured (any OpenAI-compatible server, such as Ollama) the model investigates. Without one, or if it fails, fixed rules do. The window says which answered.</p>`,
-    right: `<h4>What code guarantees</h4><p>The proposed segment matches <b>every</b> affected identity and <b>no</b> healthy one in the scenario, and the flag is on for all affected.</p><h4>What nothing guarantees</h4>${note('Warning', 'No check proves the chosen flag causes the errors. Read the evidence before you approve.')}<h4>Measured on eight incidents outside the scenarios</h4>${art.scoreStrip('qwen3.5:4b', 7, 8)}${art.scoreStrip('Fixed rules', 6, 8)}<p class="mn-fine">These cases are small, written by us, and not unseen: failures on them led to changes. Both got some wrong.</p>${note('Note', 'A local model can take a couple of minutes the first time it loads.')}`,
+    left: `${head('6', 'The incident agent', 'spark')}${art.agentLoop()}<p>Choose any model in <b>AI model</b> (Ollama, LM Studio, llama.cpp or any OpenAI-compatible server) and it investigates. Without one, or if it fails, fixed rules do. The window says which answered.</p>`,
+    right: `<h4>What code guarantees</h4><p>The proposed segment matches <b>every</b> affected identity and <b>no</b> healthy one in the scenario, and the flag is on for all affected.</p><h4>What nothing guarantees</h4>${note('Warning', 'No check proves the chosen flag causes the errors. Read the evidence before you approve.')}<h4>Measured on eight incidents outside the scenarios</h4>${art.scoreStrip('A 4B model *', 7, 8)}${art.scoreStrip('Fixed rules', 6, 8)}<p class="mn-fine">* qwen3.5:4b, the one we measured; yours will differ. These cases are small, written by us, and not unseen: failures on them led to changes. Both got some wrong.</p>${note('Note', 'A local model can take a couple of minutes the first time it loads.')}`,
   },
   {
     code: '7', tab: 'Your ship', title: 'Your own vessel', hue: 'a',
@@ -68,11 +69,11 @@ export const CHAPTERS = [
 
 /* ---------------- the two covers ---------------- */
 const FRONT = -1, BACK = CHAPTERS.length;
-const FRONT_COVER = `<div class="mn-hardcover front" data-goto="0" role="button" tabindex="0" aria-label="Open the manual"><div class="mn-emblem"><img src="assets/brand/logo/ship-happens-symbol-light.svg" alt="" width="196" height="132"></div><p>Flight operations manual</p><strong>SHIP HAPPENS</strong><span>Feature-flag incident response</span><em>Rev. 29 November 2026</em><u>Open the manual</u></div>`;
+const FRONT_COVER = `<div class="mn-hardcover front" data-goto="0" role="button" tabindex="0" aria-label="Open the manual"><img class="mn-cover-mark" src="assets/brand/logo/ship-happens-symbol-light.svg" alt="" width="200" height="200"><p>Flight operations manual</p><img class="mn-cover-word" src="assets/brand/logo/ship-happens-wordmark-light.svg" alt="Ship Happens" width="338" height="106"><span>Feature-flag incident response</span><em>Rev. 29 November 2026</em><u>Open the manual</u></div>`;
 const BACK_COVER = `<div class="mn-hardcover back" data-goto="${CHAPTERS.length - 1}" role="button" tabindex="0" aria-label="Open the manual at the last page"><p>Quick reference</p><ol>${[['inspect', 'Diagnose', 'Compare a failing and a healthy identity'], ['segments', 'Target', 'A rule that fits only the failing'], ['shield', 'Mitigate', 'Override for that segment, after approval'], ['pulse', 'Verify', 'Ask Flagsmith again; keep the rollback']]
-  .map(([i, name, text]) => `<li>${icon(i)}<b>${name}</b><small>${text}</small></li>`).join('')}</ol><strong>Break it here, not in production.</strong><span>github.com/Akshtale/Ship-Happens</span><div class="mn-bars" aria-hidden="true">${'<i></i>'.repeat(34)}</div><u>Turn back</u></div>`;
+  .map(([i, name, text]) => `<li>${icon(i)}<b>${name}</b><small>${text}</small></li>`).join('')}</ol><img class="mn-cover-patch" src="assets/brand/logo/mission-patch-sh01.svg" alt="Mission patch SH-01" width="240" height="240"><strong>Break it here, not in production.</strong><span>github.com/Akshtale/Ship-Happens</span><div class="mn-bars" aria-hidden="true">${'<i></i>'.repeat(34)}</div><u>Turn back</u></div>`;
 
-const FLIP_MS = 880;
+const FLIP_MS = 950;
 let at = FRONT, running = null, model = null, modelScene = 'space';
 
 const dialog = () => $('#dlgHelp');
@@ -94,47 +95,50 @@ function mountModel() {
 }
 
 /* ---------------- turning pages ---------------- */
-/** A still copy of a page, for the faces of a turning leaf. */
-function still(page) {
-  const copy = page.cloneNode(true);
-  for (const el of copy.querySelectorAll('[id]')) el.removeAttribute('id');
-  const live = copy.querySelector('.mn-model');
-  if (live) { live.classList.remove('on'); live.innerHTML = art.blueprint(false); }
-  copy.inert = true;
-  copy.setAttribute('aria-hidden', 'true');
-  return copy;
+const isCover = (i) => i === FRONT || i === BACK;
+// inside a copy, a live 3D plate becomes its blueprint drawing
+const tidy = (copy) => { const live = copy.querySelector('.mn-model'); if (live) { live.classList.remove('on'); live.innerHTML = art.blueprint(false); } };
+
+/** Make `index` the spread that is showing, without any animation. */
+function lay(index) {
+  at = index;
+  // every spread is built once and then only hidden, so ticked checklists survive page turns
+  for (const s of dialog().querySelectorAll('#mnPages > .mn-spread')) { s.hidden = Number(s.dataset.chapter) !== index; s.classList.remove('slide-next', 'slide-back'); }
+  $('#mnPages').scrollTop = 0;
+  mark();
+  keepFocus();
 }
-const layer = (cls, ...children) => { const el = document.createElement('div'); el.className = cls; el.append(...children); return el; };
-const face = (side, page) => { const shade = layer('mn-shade'); return layer(`mn-face ${side}`, page, shade); };
 
 /**
- * One leaf lifts from one side of the spine and lands on the other. Its front is the page you were reading, its back
- * the page that will lie there; underneath, the old page stays until the leaf covers it.
+ * Lift a leaf from the spread `from` towards `to`. The new spread is laid underneath at once; the returned turn is
+ * then drawn or played, and settled one way (kept) or the other (put back).
  */
-function turn(direction, from, to, done) {
+function lift(from, to) {
   const book = $('#mnPages');
-  const forward = direction > 0;
-  const oldPage = (side) => spread(from).querySelector(`.mn-page.${side}`);
-  const newPage = (side) => spread(to).querySelector(`.mn-page.${side}`);
-  const under = layer(`mn-under ${forward ? 'left' : 'right'}`, still(oldPage(forward ? 'left' : 'right')));
-  const leaf = layer(`mn-leaf ${forward ? 'right' : 'left'}`, face('front', still(oldPage(forward ? 'right' : 'left'))), face('back', still(newPage(forward ? 'left' : 'right'))));
-  const covered = newPage(forward ? 'left' : 'right');
-  if (oldPage(forward ? 'left' : 'right').classList.contains('mn-void')) covered.classList.add('mn-hold');
-  book.append(under, leaf);
-  const cover = from === FRONT || from === BACK || to === FRONT || to === BACK;
-  const options = { duration: cover ? 1100 : FLIP_MS, easing: 'cubic-bezier(.42,.02,.22,1)', fill: 'both' };
-  const end = forward ? -180 : 180;
-  const animation = leaf.animate([
-    { transform: 'rotateY(0deg) translateZ(0)' },
-    { transform: `rotateY(${end / 2}deg) translateZ(28px) skewY(${forward ? -1.6 : 1.6}deg)`, offset: 0.5 },
-    { transform: `rotateY(${end}deg) translateZ(0)` },
-  ], options);
-  const [frontShade, backShade] = leaf.querySelectorAll('.mn-shade');
-  frontShade.animate([{ opacity: 0 }, { opacity: 0.55, offset: 0.5 }, { opacity: 0.6 }], options);
-  backShade.animate([{ opacity: 0.6 }, { opacity: 0.45, offset: 0.5 }, { opacity: 0 }], options);
-  const finish = () => { under.remove(); leaf.remove(); covered.classList.remove('mn-hold'); running = null; done(); };
-  animation.onfinish = finish;
-  running = { stop() { animation.onfinish = null; animation.cancel(); finish(); } };
+  const forward = to > from;
+  const page = (i, side) => spread(i).querySelector(`.mn-page.${side}`);
+  const near = forward ? 'right' : 'left', far = forward ? 'left' : 'right';
+  dropModel();
+  lay(to);
+  for (const p of spread(to).querySelectorAll('.mn-body')) p.scrollTop = 0;
+  const bare = page(from, far).classList.contains('mn-void');
+  const covered = page(to, far);
+  if (bare) covered.classList.add('mn-hold'); // nothing lies there yet, so it must stay empty until the leaf lands
+  const leaf = makeLeaf(book, { forward, front: page(from, near), back: page(to, far), under: bare ? null : page(from, far), rigid: isCover(from) || isCover(to), tidy });
+  const turn = {
+    from, to, forward, leaf,
+    settle(keep) {
+      if (running !== turn) return;
+      running = null;
+      leaf.remove();
+      covered.classList.remove('mn-hold');
+      if (!keep) lay(from);
+      mountModel();
+    },
+    stop() { turn.settle(true); },
+  };
+  running = turn;
+  return turn;
 }
 
 function mark() {
@@ -168,17 +172,75 @@ function show(index, animate = true) {
   const to = Math.max(FRONT, Math.min(BACK, index));
   const from = at;
   const direction = Math.sign(to - from);
-  at = to;
+  if (animate && direction && canFlip()) {
+    const turn = lift(from, to);
+    return turn.leaf.play(1, isCover(from) || isCover(to) ? 1100 : FLIP_MS, () => turn.settle(true));
+  }
   dropModel();
-  // every spread is built once and then only hidden, so ticked checklists survive page turns
-  for (const s of dialog().querySelectorAll('#mnPages > .mn-spread')) { s.hidden = Number(s.dataset.chapter) !== to; s.classList.remove('slide-next', 'slide-back'); }
-  $('#mnPages').scrollTop = 0;
-  for (const page of spread(to).querySelectorAll('.mn-page')) page.scrollTop = 0;
-  mark();
-  keepFocus();
-  if (animate && direction && canFlip()) return turn(direction, from, to, mountModel);
+  lay(to);
+  for (const p of spread(to).querySelectorAll('.mn-body')) p.scrollTop = 0;
   if (animate && direction) spread(to).classList.add(direction > 0 ? 'slide-next' : 'slide-back');
   mountModel();
+}
+
+/* ---------------- taking hold of a page ---------------- */
+// text that people copy, and things that are used rather than turned
+const KEEP = 'button:not(.mn-corner), a, input, label, canvas, pre, code, summary';
+
+function startDragging(root) {
+  const book = $('#mnPages');
+  let held = null, swallowClick = false;
+  root.addEventListener('pointerdown', (e) => {
+    swallowClick = false;
+    if (e.button !== 0 || !e.target.closest('#mnPages .mn-page') || e.target.closest(KEEP)) return;
+    const box = book.getBoundingClientRect();
+    const flat = !canFlip();
+    const spineX = box.left + box.width / 2;
+    held = { id: e.pointerId, x: e.clientX, y: e.clientY, spineX, width: box.width / 2, flat, turn: null, last: { x: e.clientX, t: e.timeStamp }, speed: 0 };
+  });
+  root.addEventListener('pointermove', (e) => {
+    if (!held || e.pointerId !== held.id) return;
+    const dx = e.clientX - held.x, dy = e.clientY - held.y;
+    if (!held.turn) {
+      if (Math.hypot(dx, dy) > 9) swallowClick = true; // a pull, even one that turns nothing, is not a click
+      if (Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(dy)) return;
+      if (held.flat) return;
+      if (running) running.stop();
+      const to = at + (dx < 0 ? 1 : -1);
+      if (to < FRONT || to > BACK) return;
+      held.turn = lift(at, to);
+      root.setPointerCapture(held.id);
+      book.classList.add('holding');
+      window.getSelection()?.removeAllRanges();
+    }
+    const dt = Math.max(1, e.timeStamp - held.last.t);
+    held.speed = ((held.turn.forward ? held.last.x - e.clientX : e.clientX - held.last.x) / dt) * 0.7 + held.speed * 0.3;
+    held.last = { x: e.clientX, t: e.timeStamp };
+    const p = dragProgress({ startX: held.x, x: e.clientX, spineX: held.spineX, width: held.width, forward: held.turn.forward });
+    // pulling up or down bends the sheet more or less and leans it that way
+    held.turn.leaf.draw(p, Math.max(22, Math.min(96, 58 + dy * 0.22)), Math.max(-4, Math.min(4, -dy * 0.02)));
+    e.preventDefault();
+  });
+  const release = (e, cancelled) => {
+    if (!held || e.pointerId !== held.id) return;
+    const { turn, speed, flat, x, y, last } = held;
+    held = null;
+    book.classList.remove('holding');
+    if (!turn) { // without the 3D turn (phone, reduced motion) a swipe changes page
+      const dx = e.clientX - x;
+      if (flat && !cancelled && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(e.clientY - y) * 1.6) show(at + (dx < 0 ? 1 : -1));
+      return;
+    }
+    swallowClick = true;
+    if (running !== turn) return;
+    const keep = !cancelled && shouldFinish(turn.leaf.progress, e.timeStamp - last.t > 120 ? 0 : speed);
+    const left = keep ? 1 - turn.leaf.progress : turn.leaf.progress;
+    turn.leaf.play(keep ? 1 : 0, 180 + left * 520, () => turn.settle(keep), 40);
+  };
+  root.addEventListener('pointerup', (e) => release(e, false));
+  root.addEventListener('pointercancel', (e) => release(e, true));
+  // a drag that ends over a corner or the cover must not also count as a click on it
+  root.addEventListener('click', (e) => { if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
 }
 
 export function startManual() {
@@ -213,18 +275,19 @@ export function startManual() {
     if (e.key === 'ArrowRight' && at < BACK) { e.preventDefault(); show(at + 1); }
     if (e.key === 'ArrowLeft' && at > FRONT) { e.preventDefault(); show(at - 1); }
   });
-  let swipe = null;
-  root.addEventListener('pointerdown', (e) => { swipe = e.target.closest('canvas, button, a, label') ? null : { x: e.clientX, y: e.clientY }; });
-  root.addEventListener('pointerup', (e) => {
-    if (!swipe) return;
-    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
-    swipe = null;
-    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6 && !window.getSelection()?.toString()) show(at + (dx < 0 ? 1 : -1));
-  });
+  startDragging(root);
+  // the book floats: a click on the dimmed space around it puts it away
+  root.addEventListener('click', (e) => { if (e.target === root || e.target.classList.contains('mn-book')) root.close(); });
   root.addEventListener('close', () => { if (running) running.stop(); dropModel(); });
   $('#mnPrev').onclick = () => show(at - 1);
   $('#mnNext').onclick = () => show(at + 1);
   $('#mnProgress').max = CHAPTERS.length + 2;
+}
+
+/** Open the manual at a chapter: 0 is the contents, -1 the front cover. */
+export function openManualAt(chapter) {
+  if (!dialog().open) dialog().showModal();
+  show(chapter, false);
 }
 
 /** Open the manual where the reader left it; the first time that is the closed book, front cover up. */

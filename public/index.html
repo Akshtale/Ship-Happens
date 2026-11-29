@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/manual.css">
+<link rel="stylesheet" href="css/shippy.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -22,17 +23,18 @@
 
 <!-- SIDE RAIL -->
 <nav class="rail glass" aria-label="Application">
-  <div class="rail-brand"><img src="assets/brand/logo/ship-happens-symbol-light.svg" alt="Ship Happens" width="196" height="132"><span aria-hidden="true">Ship Happens</span></div>
+  <div class="rail-brand"><img class="rail-mark on-dark" src="assets/brand/logo/ship-happens-symbol-light.svg" alt="Ship Happens" width="200" height="200"><img class="rail-mark on-light" src="assets/brand/logo/ship-happens-symbol-dark.svg" alt="Ship Happens" width="200" height="200"><span aria-hidden="true">Ship Happens</span></div>
   <button type="button" class="rail-item" id="btnMenu" title="Overview"><span data-icon="overview"></span><span class="rail-label">Overview</span></button>
   <button type="button" class="rail-item game-only" data-panel="left" title="Flagsmith console ( [ )"><span data-icon="flag"></span><span class="rail-label">Console</span></button>
   <button type="button" class="rail-item game-only" data-panel="right" title="Inspector and log ( ] )"><span data-icon="inspect"></span><span class="rail-label">Inspector</span></button>
   <div class="rail-sep"></div>
   <a class="rail-item" href="experiment.html" title="Experiment results"><span data-icon="flask"></span><span class="rail-label">Experiment</span></a>
-  <a class="rail-item" href="http://localhost:8000" target="_blank" rel="noopener noreferrer" title="Flagsmith dashboard (new tab)"><span data-icon="server"></span><span class="rail-label">Flagsmith</span></a>
+  <a class="rail-item" data-dashboard href="http://localhost:8000" target="_blank" rel="noopener noreferrer" title="Flagsmith dashboard (new tab)"><span data-icon="server"></span><span class="rail-label">Flagsmith</span></a>
   <a class="rail-item" href="https://github.com/Akshtale/Ship-Happens" target="_blank" rel="noopener noreferrer" title="Source code (new tab)"><span data-icon="code"></span><span class="rail-label">Source code</span></a>
   <div class="rail-space"></div>
   <button type="button" class="rail-item game-only" id="btnGuide" aria-pressed="true" title="Next-step guide"><span data-icon="compass"></span><span class="rail-label" id="guideLabel">Guide on</span></button>
   <button type="button" class="rail-item" id="btnSound" title="Sound"><span data-icon="soundOn" id="soundIcon"></span><span class="rail-label" id="soundLabel">Sound on</span></button>
+  <button type="button" class="rail-item" id="btnModels" aria-haspopup="dialog" title="AI model (optional)"><span data-icon="chip"></span><span class="rail-label">AI model</span></button>
   <button type="button" class="rail-item" id="btnAbout" aria-haspopup="dialog" title="About"><span data-icon="info"></span><span class="rail-label">About</span></button>
   <button type="button" class="rail-item" id="btnHelp" aria-haspopup="dialog" title="Flight manual ( ? )"><span data-icon="manual"></span><span class="rail-label">Flight manual</span></button>
   <button type="button" class="rail-item" id="btnRail" aria-expanded="false" title="Expand sidebar"><span data-icon="rail"></span><span class="rail-label">Collapse</span></button>
@@ -56,6 +58,7 @@
   <button class="btn small game-only" id="btnHint" type="button"><span data-icon="bulb"></span><span id="hintLabel">Hint</span></button>
   <button class="btn small ghost game-only" id="btnReset" type="button" aria-label="Reset mission"><span data-icon="reset"></span><span class="btn-label">Reset</span></button>
   <button class="btn small primary home-only" id="btnStart" type="button"><span data-icon="play"></span>Start walkthrough</button>
+  <button type="button" class="sh-launch" id="btnShippy" aria-haspopup="dialog" aria-expanded="false" aria-controls="shippy" aria-label="Ask Shippy, the helper bot"><span class="sh-face-small" id="shFaceSmall" aria-hidden="true"></span><span class="sh-name">Shippy</span></button>
   <div class="theme-toggle" role="group" aria-label="Colour theme"></div>
   <button type="button" class="icon-btn game-only" data-panel="right" aria-label="Show or hide the inspector"><span data-icon="panelRight"></span></button>
 </header>
@@ -154,6 +157,45 @@
 </div>
 </div>
 
+<div class="sh-bubble" id="shBubble" role="status" hidden><button type="button" id="shBubbleText"></button><button type="button" id="shBubbleClose" aria-label="Dismiss"><span data-icon="close"></span></button></div>
+
+<aside id="shippy" class="sh-panel" role="dialog" aria-labelledby="shTitle" hidden>
+  <header class="sh-head">
+    <button type="button" class="sh-face-button" id="shFaceButton" aria-label="Say hello to Shippy"><span class="sh-face" id="shFace" aria-hidden="true"></span></button>
+    <div><h2 id="shTitle">Shippy</h2><p class="sh-mood" id="shMood" aria-live="off">Ready to help</p><p>Knows this app. Cannot change a flag.</p></div>
+    <button type="button" class="icon-btn" id="shQuiet" aria-pressed="false"><span data-icon="bell"></span></button>
+    <button type="button" class="icon-btn" id="shWide" aria-pressed="false" aria-label="Wider chat" title="Wider chat"><span data-icon="panelRight"></span></button>
+    <button type="button" class="icon-btn" id="shClose" aria-label="Close Shippy"><span data-icon="close"></span></button>
+  </header>
+  <div class="sh-log" id="shLog" role="log" aria-live="polite" aria-label="Conversation with Shippy"></div>
+  <div class="sh-chips" id="shChips" aria-label="Suggested questions"></div>
+  <div class="sh-foot">
+    <ul class="sh-suggest" id="shSuggest" role="listbox" aria-label="Suggestions" hidden></ul>
+    <form id="shForm"><input type="text" id="shInput" role="combobox" aria-autocomplete="list" aria-controls="shSuggest" aria-expanded="false" maxlength="300" autocomplete="off" aria-label="Ask Shippy a question" placeholder="Ask anything, or type /"><button type="submit" class="btn small primary">Send</button></form>
+    <div class="sh-modelrow"><label class="sh-brain" id="shBrainRow" hidden><input type="checkbox" id="shBrain"><span id="shBrainName"></span></label><button type="button" class="sh-link" id="shModels">AI model</button></div>
+  </div>
+</aside>
+
+<dialog id="dlgModel" aria-labelledby="mdTitle">
+  <div class="dialog-body wide">
+    <div class="dialog-kicker mono-caps">Optional</div>
+    <h2 id="mdTitle">AI model</h2>
+    <p class="fine">Pick any model your server offers. The incident agent and Shippy use it. Nothing here is required.</p>
+    <form id="mdForm">
+      <p class="fine" id="mdState" role="status"></p>
+      <div id="mdList" class="md-list"></div>
+      <details class="md-help" id="mdHelp"><summary>How to connect a model</summary>
+        <ul>
+          <li><b>Ollama:</b> start it and pull a model that supports tool calling, then press Refresh.</li>
+          <li><b>LM Studio</b> or a <b>llama.cpp</b> server: load a model and start its local server.</li>
+          <li><b>Any other OpenAI-compatible server:</b> set <code>AGENT_BASE_URL</code> (and <code>AGENT_API_KEY</code>) in <code>.env</code>, then run <code>docker compose up -d</code>.</li>
+        </ul>
+      </details>
+      <div class="dialog-actions"><button class="btn ghost" id="mdClose" type="button">Close</button><button class="btn ghost" id="mdRefresh" type="button">Refresh</button><button class="btn primary" type="submit">Use selected</button></div>
+    </form>
+  </div>
+</dialog>
+
 <dialog id="dlgBrief" aria-labelledby="brTitle">
   <div class="dialog-body wide">
     <div class="dialog-kicker mono-caps">Incident brief, <span id="brShip"></span></div>
@@ -237,7 +279,7 @@
 <dialog id="dlgAbout" aria-labelledby="aboutTitle">
   <div class="dialog-body wide about">
     <header class="about-hero">
-      <img src="assets/brand/logo/app-icon.svg" alt="" width="64" height="64">
+      <img class="about-patch" src="assets/brand/logo/mission-patch-sh01.svg" alt="Mission patch SH-01" width="240" height="240">
       <div>
         <h2 id="aboutTitle">Ship Happens</h2>
         <p>Rehearse feature-flag incidents on self-hosted Flagsmith before one happens in production.</p>

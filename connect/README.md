@@ -65,6 +65,7 @@ You need **failing users with their error texts** and **healthy users from the s
 
 - `id` is the identifier your app gives Flagsmith.
 - `traits` may be left out if your app already stores them in Flagsmith. Traits in the report override stored ones for this lookup only.
+- In CSV, a value is read as a number only if nothing is lost: `4.10` and `007` stay text, and `4.0` is a decimal.
 - `floatTraits` lists traits your app sends as **decimals**. JSON cannot tell `4.0` from `4`, and Flagsmith compares them differently. In CSV, writing `4.0` is enough.
 - One kind of error per report works best.
 
@@ -108,9 +109,10 @@ After applying, the tool asks Flagsmith again and confirms the failing users now
 
 - Read-only unless you pass `--apply` **and** type the environment name at a terminal. Piped input is refused, so a script or an AI agent cannot approve itself.
 - It will not write to an environment that requires **change requests** or uses **Feature Versioning**; it gives you the command to run through your normal process.
-- It changes flag behaviour in one way only: a segment override that turns one flag off. It never edits segment rules, default flag states or users. If you configure a Feature Health webhook, it also records a health event, and says so before you confirm.
+- It changes flag behaviour in one way only: a segment override that turns one flag off. So that the new override applies, it is moved to the top, which reorders that flag’s other segment overrides. It never edits segment rules, default flag states or users. If you configure a Feature Health webhook, it also records a health event, and says so before you confirm.
 - Every applied change leaves an undo record with no credentials in it.
-- Keys are sent only to the addresses you configure, over https (plain http only to your own machine unless you allow it). Redirects are refused.
+- Keys are sent only to the addresses you configure, over https (plain http only to your own machine, unless you set `FLAGSMITH_ALLOW_HTTP=1` on a network you trust). Redirects are refused.
+- `TRIAGE_ALLOW_PIPED_APPROVAL=1` removes the terminal requirement. It exists for the automated tests; setting it anywhere else gives up that guard.
 
 ## What Flagsmith already knows
 
@@ -124,9 +126,14 @@ To **write** to Feature Health, create a webhook provider in Flagsmith (Project 
 
 ## 5. Optional: use a model
 
-Set `AGENT_BASE_URL` and `AGENT_MODEL` to any OpenAI-compatible server with tool calling. With [Ollama](https://ollama.com) on this machine: `AGENT_BASE_URL=http://localhost:11434/v1`, `AGENT_MODEL=qwen3.5:4b`, `AGENT_REASONING_EFFORT=none`.
+```bash
+node connect/triage.js models                                  # what a local Ollama, LM Studio or llama.cpp offers
+node --env-file=triage.env connect/triage.js run incident.csv --model <name>
+```
 
-User ids, traits, error texts, flag descriptions and segment rules go to that server. If it is not on your machine or private network, the tool refuses unless you add `--allow-remote-model`.
+`--model` finds the local server that offers that model. For any other OpenAI-compatible server with tool calling, set `AGENT_BASE_URL` and `AGENT_MODEL` (and `AGENT_API_KEY` if it needs one).
+
+User ids, traits, error texts, flag descriptions and segment rules go to that server. If it is not on your machine or private network, the tool refuses unless you add `--allow-remote-model`. Only `localhost`, `host.docker.internal` and private IP addresses count as private; a host name such as `box.local` counts as remote.
 
 The model sees up to 8 users of each kind, 20 flags and 20 segments; code checks its proposal against **all** users. For large projects, give a local model a bigger context window (`OLLAMA_CONTEXT_LENGTH=8192`).
 

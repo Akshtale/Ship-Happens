@@ -100,10 +100,13 @@ export function renderImpact(p) {
 }
 
 /** The CLI command equivalent to a change made through the Admin API (syntax of @flagsmith/cli 2.0.0). */
+/** A name as one shell word: these commands get copied into terminals. */
+const word = (name) => (/^[A-Za-z0-9_.:-]+$/.test(name) ? name : `'${String(name).replace(/'/g, "'\\''")}'`);
+
 export function cliFor(a) {
-  const seg = a.segment ? ` --segment ${a.segment}` : '';
-  if (a.type === 'remove_override') return `flagsmith flag delete ${a.feature}${seg} --yes`;
-  return `flagsmith flag update ${a.feature} ${a.enabled ? '--enable' : '--disable'}${seg} --yes`;
+  const seg = a.segment ? ` --segment ${word(a.segment)}` : '';
+  if (a.type === 'remove_override') return `flagsmith flag delete ${word(a.feature)}${seg} --yes`;
+  return `flagsmith flag update ${word(a.feature)} ${a.enabled ? '--enable' : '--disable'}${seg} --yes`;
 }
 
 export const CAPABILITY = { segment_override: 'Segment override', set_flag: 'Environment default (affects everyone)', remove_override: 'Override removal (rollback)' };

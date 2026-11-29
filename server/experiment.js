@@ -36,7 +36,7 @@ class Experiment {
     const A = (...a) => this.fs.admin(...a);
 
     // 1. multivariate flag: control value + one 50% option
-    const list = (await A('GET', `/projects/${projectId}/features/?page_size=200`)).results;
+    const list = await this.engine.listAll(`/projects/${projectId}/features/`);
     let feature = list.find((f) => f.name === FEATURE);
     if (!feature) {
       feature = await A('POST', `/projects/${projectId}/features/`, {

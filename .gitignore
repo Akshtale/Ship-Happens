@@ -3,7 +3,7 @@ node_modules/
 .env
 missions/director-*.json
 
-docs/trailer/audio/
-triage-records/
+# your own project's settings, reports and undo records
 triage.env
+triage-records/
 my-incident.*

@@ -28,4 +28,13 @@ This is a training simulator meant to run on `localhost`. What is in place, and 
 
 This is the part that can touch a real project. It is a command-line program; the web app never receives your keys. It is read-only unless run with `--apply` and confirmed by typing the environment name at a terminal. It sends keys only to the configured addresses, requires https except to your own machine, refuses redirects and never follows pagination URLs from a response. It refuses environments with change requests or Feature Versioning. The only change to flag behaviour it makes is a segment override that turns one flag off, with an undo record. With a Feature Health webhook configured it also records a health event containing the segment name, a user count and one scrubbed error text; only the webhook's path is used, on the configured Flagsmith address. The scrubbing is pattern-based and can miss things. Details: [`connect/README.md`](connect/README.md#safety). It has not had an independent security review.
 
-Report issues by opening a GitHub issue.
+## Model servers and Shippy
+
+- The browser never supplies a model server's address. The server looks at fixed local addresses (Ollama, LM Studio, llama.cpp) or uses `AGENT_BASE_URL`; `POST /api/model` can only pick a model that a found server lists. An API key goes only to `AGENT_BASE_URL`. `GET /api/models` returns names, never keys.
+- Whether a server counts as local or private is decided by its whole host name or IP address, not by how the name starts.
+- `POST /api/shippy` takes a question only. The server picks the notes; the model gets no tools and is not called when no note matches. Shippy's replies are shown as text, never HTML.
+- The app has no sign-in: anyone who can reach it can change which model is used.
+
+## Reporting a problem
+
+For a security problem, use GitHub's **Report a vulnerability** button on the repository's Security tab if it is available; otherwise open an issue without exploit details and ask for a private contact. For anything else, open a GitHub issue.
