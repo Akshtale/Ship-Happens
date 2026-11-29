@@ -1,0 +1,99 @@
+/* The Flight Manual: paper pages in a binder, with section tabs, page codes and aircraft-style notices.
+   The paper has its own colours in each theme: printed white by day, dimmed like a cockpit chart at night. */
+#dlgHelp { --paper: #f7f5ee; --ink: #161a1f; --ink-soft: #4a525c; --rule: #c9c4b5; --binder: #222a33; --binder-ink: #e9edf2; --stamp: #0b6b57;
+  --warn-ink: #a11d12; --caution-ink: #8a5200; --note-ink: #0f5a8a; }
+:root[data-theme="dark"] #dlgHelp { --paper: #171c22; --ink: #e8e6df; --ink-soft: #a9b0ba; --rule: #343d48; --binder: #0b0f14; --binder-ink: #e8edf3; --stamp: #35d6b0;
+  --warn-ink: #ff8a7d; --caution-ink: #f0b455; --note-ink: #77c2f5; }
+
+dialog#dlgHelp, dialog#dlgHelp:has(.wide) { width: min(1120px, calc(100% - 20px)); max-width: calc(100% - 20px); height: min(680px, calc(100dvh - 20px)); max-height: calc(100dvh - 20px); overflow: hidden; background: var(--binder); color: var(--binder-ink); border-radius: 18px; }
+#dlgHelp .mn-book { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr) auto; height: 100%; }
+
+.mn-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+.mn-top .mn-label { font: 700 11px/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.7; }
+.mn-top h2 { flex: 1; margin: 0; font-family: var(--font-display); font-size: 17px; }
+.mn-top button, .mn-foot button { color: var(--binder-ink); background: rgb(255 255 255 / 0.09); border: 1px solid rgb(255 255 255 / 0.18); border-radius: 999px; padding: 7px 16px; font: 700 13px/1 var(--font); cursor: pointer; }
+.mn-top button:hover, .mn-foot button:hover:not(:disabled) { background: rgb(255 255 255 / 0.17); }
+.mn-foot button:disabled { opacity: 0.35; cursor: default; }
+.mn-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; padding: 9px 16px; }
+.mn-foot output { font: 700 12px/1 var(--font-mono); opacity: 0.75; }
+
+.mn-pages { grid-column: 1; grid-row: 2; min-height: 0; margin-left: 14px; perspective: 1800px; }
+.mn-spread { display: grid; grid-template-columns: 1fr 1fr; height: 100%; background: var(--paper); color: var(--ink); border-radius: 6px; overflow: hidden; box-shadow: 0 12px 34px rgb(0 0 0 / 0.4); }
+.mn-spread[hidden] { display: none; }
+.mn-page { position: relative; min-width: 0; overflow-y: auto; padding: 22px 28px 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.5; }
+.mn-page > * { flex-shrink: 0; }
+.mn-page.left { box-shadow: inset -22px 0 24px -22px rgb(0 0 0 / 0.35); border-right: 1px solid var(--rule); }
+.mn-page.right { box-shadow: inset 22px 0 24px -22px rgb(0 0 0 / 0.35); }
+.mn-page h3 { margin: 4px 0 0; padding-bottom: 5px; border-bottom: 2px solid var(--ink); font-family: var(--font-display); font-size: 16px; }
+.mn-page h4 { margin: 0 0 6px; font-family: var(--font-display); font-size: 13.5px; }
+.mn-page p { margin: 0; }
+.mn-page code, .mn-page pre { font-family: var(--font-mono); font-size: 12px; }
+.mn-page code { padding: 1px 4px; border: 1px solid var(--rule); border-radius: 4px; }
+.mn-page pre { margin: 0; padding: 10px 12px; border: 1px solid var(--rule); border-left: 4px solid var(--stamp); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mn-page footer { display: flex; justify-content: space-between; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--rule); font: 700 10.5px/1 var(--font-mono); letter-spacing: 0.1em; color: var(--ink-soft); }
+.mn-page table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.mn-page th, .mn-page td { padding: 5px 8px; border: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.mn-page th { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; }
+.mn-page .keys dt, .mn-page .keys dd { margin: 0; }
+.mn-page .keys { margin: 0; gap: 6px 14px; }
+.mn-page .btn { color: var(--ink); border-color: var(--rule); text-decoration: none; }
+
+.mn-note { margin: 0; padding: 8px 12px 9px; border: 2px solid var(--tone); border-radius: 3px; --tone: var(--note-ink); }
+.mn-note.Warning { --tone: var(--warn-ink); border-image: repeating-linear-gradient(135deg, var(--tone) 0 7px, transparent 7px 12px) 5; border-width: 5px; }
+.mn-note.Caution { --tone: var(--caution-ink); }
+.mn-note b { display: block; text-align: center; margin-bottom: 2px; font: 800 11.5px/1.2 var(--font); letter-spacing: 0.22em; text-transform: uppercase; color: var(--tone); }
+
+.mn-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.mn-steps li::marker { font-weight: 800; }
+.mn-qrh { border: 1px solid var(--rule); border-radius: 4px; padding: 9px 12px; }
+.mn-qrh h4 { padding-bottom: 5px; border-bottom: 1px dashed var(--rule); text-transform: uppercase; letter-spacing: 0.04em; font-size: 12px; }
+
+.mn-check { border: 1.5px solid var(--ink); border-radius: 4px; padding: 8px 12px 6px; }
+.mn-check h4 { text-align: center; text-transform: uppercase; letter-spacing: 0.18em; font-size: 11.5px; }
+.mn-check label { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; cursor: pointer; }
+.mn-check input { flex: none; align-self: center; width: 15px; height: 15px; accent-color: var(--stamp); }
+.mn-check i { flex: 1; min-width: 18px; border-bottom: 2px dotted var(--rule); }
+.mn-check em { max-width: 55%; text-align: right; font-style: normal; font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: 0.03em; }
+.mn-check input:checked ~ em { color: var(--stamp); }
+.mn-clear { display: block; margin-left: auto; padding: 2px 0; background: none; border: 0; color: var(--ink-soft); font: 600 11px var(--font); text-decoration: underline; cursor: pointer; }
+
+.mn-cover { flex: 1 0 auto; display: grid; align-content: center; justify-items: center; gap: 8px; text-align: center; border: 2px solid var(--ink); outline: 1px solid var(--ink); outline-offset: 4px; padding: 18px; margin: 6px; }
+.mn-cover h3 { border: 0; font-size: 38px; letter-spacing: 0.02em; line-height: 1; }
+.mn-kicker { font: 700 11px/1 var(--font-mono); letter-spacing: 0.28em; text-transform: uppercase; color: var(--stamp); }
+.mn-sub { color: var(--ink-soft); }
+.mn-cover dl { display: grid; grid-template-columns: auto auto; gap: 3px 14px; margin: 6px 0 0; font-size: 12px; text-align: left; }
+.mn-cover dt { text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); } .mn-cover dd { margin: 0; font-weight: 700; }
+.mn-ship { width: 100%; max-width: 400px; height: auto; }
+.mn-hull { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.mn-pins circle { fill: var(--paper); stroke: var(--stamp); stroke-width: 2.4; }
+.mn-pins text { fill: var(--ink); font: 800 12px var(--font); text-anchor: middle; dominant-baseline: central; }
+.mn-toc { list-style: none; margin: 0; padding: 0; }
+.mn-toc li { display: flex; gap: 12px; padding: 6px 4px; border-bottom: 1px dotted var(--rule); cursor: pointer; font-weight: 600; }
+.mn-toc li span { width: 18px; font-weight: 800; color: var(--stamp); }
+.mn-toc li:hover, .mn-toc li:focus-visible { background: color-mix(in srgb, var(--stamp) 14%, transparent); }
+.mn-end { text-align: center; letter-spacing: 0.3em; text-transform: uppercase; font-size: 10.5px; color: var(--ink-soft); }
+
+/* section tabs sticking out of the edge of the binder */
+#dlgHelp .mn-tabs { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow-y: auto; padding: 8px 8px 8px 0; scrollbar-width: none; }
+.mn-tabs button { display: grid; gap: 1px; min-width: 74px; padding: 7px 10px; text-align: left; color: var(--binder-ink); background: rgb(255 255 255 / 0.08); border: 0; border-radius: 0 9px 9px 0; cursor: pointer; font: 600 11px/1.2 var(--font); }
+.mn-tabs b { font: 800 10px/1 var(--font-mono); opacity: 0.65; }
+.mn-tabs button:hover { background: rgb(255 255 255 / 0.16); }
+.mn-tabs button[aria-current="page"] { background: var(--paper); color: var(--ink); }
+
+.mn-spread.turn-next { animation: mn-next 0.42s var(--ease); transform-origin: left center; }
+.mn-spread.turn-back { animation: mn-back 0.42s var(--ease); transform-origin: right center; }
+@keyframes mn-next { from { opacity: 0.2; transform: rotateY(-13deg); } to { opacity: 1; transform: none; } }
+@keyframes mn-back { from { opacity: 0.2; transform: rotateY(13deg); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mn-spread.turn-next, .mn-spread.turn-back { animation: none; } }
+
+@media (max-width: 860px) {
+  dialog#dlgHelp, dialog#dlgHelp:has(.wide) { height: calc(100dvh - 12px); width: calc(100% - 12px); max-width: calc(100% - 12px); }
+  #dlgHelp .mn-book { grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
+  #dlgHelp .mn-tabs { grid-column: 1; grid-row: 2; flex-direction: row; overflow-x: auto; padding: 0 10px; }
+  .mn-tabs button { flex: none; min-width: 0; border-radius: 9px 9px 0 0; }
+  .mn-pages { grid-row: 3; margin: 0 8px; overflow-y: auto; }
+  .mn-spread { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 100%; overflow: visible; }
+  .mn-page { overflow: visible; padding: 18px 16px 12px; }
+  .mn-page.left, .mn-page.right { box-shadow: none; border: 0; }
+  .mn-cover h3 { font-size: 30px; }
+}

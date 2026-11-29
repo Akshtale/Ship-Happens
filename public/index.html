@@ -11,6 +11,7 @@
 <script src="js/theme.js"></script>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/manual.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -33,7 +34,7 @@
   <button type="button" class="rail-item game-only" id="btnGuide" aria-pressed="true" title="Next-step guide"><span data-icon="compass"></span><span class="rail-label" id="guideLabel">Guide on</span></button>
   <button type="button" class="rail-item" id="btnSound" title="Sound"><span data-icon="soundOn" id="soundIcon"></span><span class="rail-label" id="soundLabel">Sound on</span></button>
   <button type="button" class="rail-item" id="btnAbout" aria-haspopup="dialog" title="About"><span data-icon="info"></span><span class="rail-label">About</span></button>
-  <button type="button" class="rail-item" id="btnHelp" aria-haspopup="dialog" title="Help"><span data-icon="help"></span><span class="rail-label">Help</span></button>
+  <button type="button" class="rail-item" id="btnHelp" aria-haspopup="dialog" title="Flight manual ( ? )"><span data-icon="manual"></span><span class="rail-label">Flight manual</span></button>
   <button type="button" class="rail-item" id="btnRail" aria-expanded="false" title="Expand sidebar"><span data-icon="rail"></span><span class="rail-label">Collapse</span></button>
 </nav>
 
@@ -289,19 +290,11 @@
 </dialog>
 
 <dialog id="dlgHelp" aria-labelledby="helpTitle">
-  <div class="dialog-body">
-    <h2 id="helpTitle">How to work an incident</h2>
-    <p>A release works for most users and fails for one group. Find <b>what the affected users share</b>, then mitigate with the <b>smallest blast radius</b> and verify it.</p>
-    <dl class="keys">
-      <dt><kbd>A</kbd></dt><dd>Ask the incident agent</dd>
-      <dt><kbd>H</kbd></dt><dd>Show a hint</dd>
-      <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Show or hide the side panels</dd>
-      <dt><kbd>M</kbd></dt><dd>Toggle sound</dd>
-      <dt><kbd>?</kbd></dt><dd>This help</dd>
-      <dt><kbd>Esc</kbd></dt><dd>Close a dialog</dd>
-    </dl>
-    <p class="fine">Best outcome: a segment override that keeps the feature on for everyone it does not harm. A global rollback also ends the incident, but takes the feature from unaffected users. Nothing is applied without your approval.</p>
-    <div class="dialog-actions"><button class="btn primary" id="helpClose" type="button">Got it</button></div>
+  <div class="mn-book">
+    <div class="mn-top"><span class="mn-label">Flight manual</span><h2 id="helpTitle">Flight Manual</h2><button id="helpClose" type="button">Close</button></div>
+    <nav class="mn-tabs" aria-label="Manual chapters"></nav>
+    <div id="mnPages" class="mn-pages"></div>
+    <div class="mn-foot"><button id="mnPrev" type="button">Previous page</button><output id="mnFolio" aria-live="polite"></output><button id="mnNext" type="button">Next page</button></div>
   </div>
 </dialog>
 

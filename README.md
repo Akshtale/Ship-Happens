@@ -162,7 +162,9 @@ LM Studio, vLLM and hosted APIs use the same two settings, plus `AGENT_API_KEY` 
 
 ## Using it
 
-Start with the **walkthrough** (untimed, with a next-step guide).
+Start with the **walkthrough** (untimed, with a next-step guide). The **Flight Manual** (side bar, or `?`) is the in-app help, laid out as a ship's operating handbook: checklists, non-normal procedures and warnings.
+
+<img src="docs/media/flight-manual.jpg" alt="The in-app Flight Manual: a two-page handbook spread with a drawing of the vessel and a table of contents, with chapter tabs on the edge">
 
 1. **Diagnose:** open someone failing and someone healthy. The differing traits are highlighted.
 2. **Target:** find the segment whose rule matches only the failing users.
@@ -179,7 +181,7 @@ Or press **Ask the agent** and review what it proposes.
 
 Where a scenario has several causes, **a new run picks a different one** from last time, so the answer cannot be memorised. Reset replays the same one.
 
-Interface: a one-screen dashboard on desktop (tabs on a phone), collapsible rail and panels, light and dark themes, 3D views (a vessel, and a checkout pipeline for the store) drawn in plain WebGL with no libraries: models built in code, reflections, bevelled edges and soft shadows, and keyboard shortcuts (`A` agent, `H` hint, `[` `]` panels, `?` help). If you change nothing, a failing system reaches 0% when the timer ends.
+Interface: a one-screen dashboard on desktop (tabs on a phone), collapsible rail and panels, light and dark themes, 3D views (a vessel, and a checkout pipeline for the store) drawn in plain WebGL with no libraries: models built in code, reflections, bevelled edges and soft shadows, and keyboard shortcuts (`A` agent, `H` hint, `[` `]` panels, `?` flight manual). If you change nothing, a failing system reaches 0% when the timer ends.
 
 ## The four tracks
 
